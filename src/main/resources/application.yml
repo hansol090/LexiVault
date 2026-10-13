@@ -1,19 +1,11 @@
 spring:
-  application:
-    name: knowledge-archive
-
   datasource:
     url: jdbc:postgresql://localhost:5432/knowledge_archive
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
 
   jpa:
     hibernate:
-      ddl-auto: validate
-    open-in-view: false
-    properties:
-      hibernate:
-        format_sql: true
-
-server:
-  port: 8080
+      ddl-auto: update
+    show-sql: true
