@@ -71,6 +71,14 @@ public class Document {
         return sourceUrl;
     }
     
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+    
     public void setTitle(String title) {
         this.title = title;
     }

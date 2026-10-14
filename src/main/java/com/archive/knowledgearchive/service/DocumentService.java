@@ -1,6 +1,7 @@
 
 package com.archive.knowledgearchive.service;
 
+import com.archive.knowledgearchive.dto.DocumentResponse;
 import com.archive.knowledgearchive.entity.Document;
 import com.archive.knowledgearchive.repository.DocumentRepository;
 
@@ -22,25 +23,30 @@ public class DocumentService {
 
     // 문서 등록
     @Transactional
-    public Document createDocument(Document document) {
-        return documentRepository.save(document);
+    public DocumentResponse createDocument(Document document) {
+        Document savedDocument = documentRepository.save(document);
+        return DocumentResponse.from(savedDocument);
     }
 
-    // 전체 문서 조회
-    public List<Document> getAllDocuments(Long userId) {
-        return documentRepository.findAllByUser_Id(userId);
+    // 사용자별 문서 목록 조회
+    public List<DocumentResponse> getAllDocuments(Long userId) {
+        return documentRepository.findAllByUser_Id(userId)
+                .stream()
+                .map(DocumentResponse::from)
+                .toList();
     }
 
     // 문서 상세 조회
-    public Optional<Document> getDocumentById(
+    public Optional<DocumentResponse> getDocumentById(
             Long id, Long userId) {
 
-        return documentRepository.findByIdAndUser_Id(id, userId);
+        return documentRepository.findByIdAndUser_Id(id, userId)
+                .map(DocumentResponse::from);
     }
-    
+
     // 문서 수정
     @Transactional
-    public Optional<Document> updateDocument(
+    public Optional<DocumentResponse> updateDocument(
             Long id, Long userId, Document request) {
 
         return documentRepository
@@ -50,7 +56,10 @@ public class DocumentService {
                     document.setContent(request.getContent());
                     document.setSourceUrl(request.getSourceUrl());
 
-                    return documentRepository.save(document);
+                    Document updatedDocument =
+                            documentRepository.save(document);
+
+                    return DocumentResponse.from(updatedDocument);
                 });
     }
 
@@ -60,5 +69,4 @@ public class DocumentService {
         return documentRepository
                 .deleteByIdAndUser_Id(id, userId) > 0;
     }
-    
 }
