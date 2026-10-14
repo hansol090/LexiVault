@@ -1,6 +1,7 @@
 
 package com.archive.knowledgearchive.controller;
 
+import com.archive.knowledgearchive.dto.DocumentResponse;
 import com.archive.knowledgearchive.entity.Document;
 import com.archive.knowledgearchive.entity.User;
 import com.archive.knowledgearchive.repository.UserRepository;
@@ -29,19 +30,19 @@ public class DocumentController {
 
     // 문서 등록
     @PostMapping
-    public ResponseEntity<Document> createDocument(
+    public ResponseEntity<DocumentResponse> createDocument(
             @AuthenticationPrincipal Long userId,
             @RequestBody Document document) {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+                        new IllegalArgumentException(
+                                "사용자를 찾을 수 없습니다."));
 
-        // 요청 본문에 포함된 user 정보는 신뢰하지 않고,
-        // JWT로 확인한 로그인 사용자로 작성자를 지정
+        // 로그인한 사용자를 작성자로 지정
         document.setUser(user);
 
-        Document savedDocument =
+        DocumentResponse savedDocument =
                 documentService.createDocument(document);
 
         return ResponseEntity
@@ -51,14 +52,15 @@ public class DocumentController {
 
     // 로그인한 사용자의 문서 전체 조회
     @GetMapping
-    public List<Document> getAllDocuments(
+    public List<DocumentResponse> getAllDocuments(
             @AuthenticationPrincipal Long userId) {
+
         return documentService.getAllDocuments(userId);
     }
 
     // 본인의 문서 상세 조회
     @GetMapping("/{id}")
-    public ResponseEntity<Document> getDocumentById(
+    public ResponseEntity<DocumentResponse> getDocumentById(
             @PathVariable("id") Long id,
             @AuthenticationPrincipal Long userId) {
 
@@ -69,7 +71,7 @@ public class DocumentController {
 
     // 본인의 문서 수정
     @PutMapping("/{id}")
-    public ResponseEntity<Document> updateDocument(
+    public ResponseEntity<DocumentResponse> updateDocument(
             @PathVariable("id") Long id,
             @AuthenticationPrincipal Long userId,
             @RequestBody Document document) {
