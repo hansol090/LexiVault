@@ -31,12 +31,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String header = request.getHeader("Authorization");
+        System.out.println("[JWT] 요청 경로: " + request.getRequestURI());
+        System.out.println("[JWT] Authorization 헤더 존재: " + (header != null));
 
         if (header != null && header.startsWith("Bearer ")) {
             String token = header.substring(7);
 
             try {
                 Long userId = jwtService.extractUserId(token);
+                System.out.println("[JWT] 토큰 검증 성공, userId: " + userId);
 
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
@@ -54,6 +57,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         .setAuthentication(authentication);
 
             } catch (JwtException | IllegalArgumentException e) {
+            	System.out.println("[JWT] 토큰 검증 실패: "
+                        + e.getClass().getSimpleName()
+                        + " - " + e.getMessage());
+
+            	
                 SecurityContextHolder.clearContext();
             }
         }
