@@ -4,6 +4,7 @@ import DashboardView from '../views/DashboardView.vue'
 import DocumentCreate from '../views/DocumentCreate.vue'
 import LoginView from '../views/LoginView.vue'
 import SignupView from '../views/SignupView.vue'
+import DocumentDetail from '../views/DocumentDetail.vue'
 
 const routes = [
   {
@@ -26,6 +27,12 @@ const routes = [
     path: '/documents/new',
     name: 'document-create',
     component: DocumentCreate,
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/documents/:id',
+    name: 'document-detail',
+    component: DocumentDetail,
     meta: { requiresAuth: true },
   },
 ]
