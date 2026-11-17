@@ -1,4 +1,4 @@
-// [리뷰] JWT 필터 + 토큰 기반 API 구성 방향 좋음. 아래 STATELESS 명시 정도만 보완하면 됨.
+// [리뷰] JWT 필터 + 토큰 기반 API 구성 방향 좋음.
 
 package com.archive.knowledgearchive.config;
 
@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -62,8 +63,9 @@ public class SecurityConfig {
 
         http
         	.cors(Customizer.withDefaults())
-            // [리뷰:중간] JWT 방식이면 서버 세션이 필요 없으니 STATELESS를 명시하는 걸 권장:
-            // .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            // 서버에 로그인 세션을 만들지 않음 (매 요청마다 JWT로 인증하는 무상태 방식)
+            .sessionManagement(session -> session
+                .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth
                 // 회원가입·로그인은 토큰 없이 호출 가능
@@ -80,6 +82,10 @@ public class SecurityConfig {
             .exceptionHandling(ex -> ex
                 // 토큰이 없거나 잘못된 요청이 보호된 API에 들어왔을 때 실행되는 처리
                 .authenticationEntryPoint((request, response, exception) -> {
+                    // JWT 필터가 남겨 둔 실패 이유 꺼내기 (만료면 TOKEN_EXPIRED, 없으면 null)
+                    Object jwtError = request.getAttribute(JwtAuthenticationFilter.JWT_ERROR_ATTRIBUTE);
+                    // 만료 표시가 있으면 TOKEN_EXPIRED, 그 외(토큰 없음·위조)는 UNAUTHORIZED로 응답
+                    ErrorCode errorCode = (jwtError instanceof ErrorCode code) ? code : ErrorCode.UNAUTHORIZED;
                     // 401 상태 코드 설정
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                     // 응답 형식을 JSON으로 지정
@@ -89,8 +95,8 @@ public class SecurityConfig {
                     // GlobalExceptionHandler와 같은 형식의 JSON을 직접 작성
                     // (보안 필터는 컨트롤러보다 앞에서 동작해 @RestControllerAdvice가 처리할 수 없기 때문)
                     response.getWriter().write(
-                        "{\"status\":401,\"code\":\"" + ErrorCode.UNAUTHORIZED.name()
-                        + "\",\"message\":\"" + ErrorCode.UNAUTHORIZED.getMessage() + "\"}"
+                        "{\"status\":401,\"code\":\"" + errorCode.name()
+                        + "\",\"message\":\"" + errorCode.getMessage() + "\"}"
                     );
                 })
             )

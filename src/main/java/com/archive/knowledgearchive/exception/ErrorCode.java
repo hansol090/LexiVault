@@ -8,8 +8,11 @@ public enum ErrorCode {
     // 400: 요청 값 검증 실패 (@Valid 실패, 깨진 JSON, 잘못된 경로 값 등)
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "입력값이 올바르지 않습니다."),
 
-    // 401: 로그인하지 않았거나 토큰이 만료·위조됨
+    // 401: 토큰이 없거나 위조·손상됨
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
+
+    // 401: 토큰의 유효 시간(1시간)이 지남 → 프론트에서 "다시 로그인" 안내에 사용
+    TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요."),
 
     // 401: 이메일 또는 비밀번호 불일치 (어느 쪽이 틀렸는지는 알려주지 않음 → 가입 여부 노출 방지)
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),

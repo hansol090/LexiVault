@@ -13,6 +13,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Locale;
+
 @Service
 public class UserService {
 
@@ -32,10 +34,8 @@ public class UserService {
     @Transactional
     public void signup(SignupRequest request) {
 
-        // 이메일 중복 확인
-        // [리뷰:중간] trim만 하고 소문자 변환이 없어 Test@a.com 과 test@a.com 이 별도 계정으로 가입됨.
-        // request.email().trim().toLowerCase(Locale.ROOT) 로 정규화하고 login()에서도 동일하게 처리 권장.
-        String email = request.email().trim();
+        // 이메일을 정규화(공백 제거 + 소문자)해서 Test@a.com 과 test@a.com 을 같은 계정으로 취급
+        String email = normalizeEmail(request.email());
 
         // 이미 가입된 이메일이면 409(DUPLICATE_EMAIL) 에러로 중단
         // (동시에 같은 이메일로 가입해 이 검사를 통과하더라도 DB 유니크 제약 → GlobalExceptionHandler에서 409 처리)
@@ -59,8 +59,8 @@ public class UserService {
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
 
-        // 이메일로 회원을 찾고, 없으면 401(INVALID_CREDENTIALS) 에러
-        User user = userRepository.findByEmail(request.email().trim())
+        // 가입 때와 같은 방식으로 이메일을 정규화한 뒤 회원을 찾고, 없으면 401(INVALID_CREDENTIALS) 에러
+        User user = userRepository.findByEmail(normalizeEmail(request.email()))
                 .orElseThrow(() -> new CustomException(ErrorCode.INVALID_CREDENTIALS));
 
         // 비밀번호가 틀려도 같은 401 에러 → 어느 쪽이 틀렸는지 알려주지 않아 가입 여부를 숨김
@@ -78,5 +78,10 @@ public class UserService {
                 user.getEmail(),
                 token
         );
+    }
+
+    // 이메일 정규화: 앞뒤 공백 제거 + 소문자 변환 (Locale.ROOT로 OS 언어 설정에 따라 결과가 달라지는 것을 방지)
+    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 }
