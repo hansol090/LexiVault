@@ -6,9 +6,9 @@ import com.archive.knowledgearchive.dto.LoginRequest;
 import com.archive.knowledgearchive.dto.LoginResponse;
 import com.archive.knowledgearchive.dto.SignupRequest;
 import com.archive.knowledgearchive.entity.User;
+import com.archive.knowledgearchive.exception.CustomException;
+import com.archive.knowledgearchive.exception.ErrorCode;
 import com.archive.knowledgearchive.repository.UserRepository;
-// [리뷰:낮음] 같은 패키지(service)라 이 import는 불필요.
-import com.archive.knowledgearchive.service.JwtService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,16 +37,10 @@ public class UserService {
         // request.email().trim().toLowerCase(Locale.ROOT) 로 정규화하고 login()에서도 동일하게 처리 권장.
         String email = request.email().trim();
 
-        // [리뷰:중간] existsByEmail → save 사이에 같은 이메일로 동시 요청이 오면 DB 유니크 제약에서
-        // DataIntegrityViolationException 발생. 전역 예외 핸들러에서 이것도 409(CONFLICT)로 변환하면 완벽.
+        // 이미 가입된 이메일이면 409(DUPLICATE_EMAIL) 에러로 중단
+        // (동시에 같은 이메일로 가입해 이 검사를 통과하더라도 DB 유니크 제약 → GlobalExceptionHandler에서 409 처리)
         if (userRepository.existsByEmail(email)) {
-            // [리뷰:높음] IllegalArgumentException을 처리하는 @RestControllerAdvice가 없어 클라이언트가 이 메시지를 못 받음
-            // (500, 또는 SecurityConfig 코멘트처럼 401로 바뀜). 예:
-            //   DuplicateEmailException → 409, InvalidCredentialsException → 401,
-            //   MethodArgumentNotValidException → 400 (필드별 메시지)
-            // 으로 매핑하는 GlobalExceptionHandler 추가 권장.
-            throw new IllegalArgumentException(
-                    "이미 가입된 이메일입니다.");
+            throw new CustomException(ErrorCode.DUPLICATE_EMAIL);
         }
 
         // 비밀번호 암호화 후 회원 저장
@@ -61,18 +55,18 @@ public class UserService {
 
         userRepository.save(user);
     }
-    
+
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
 
+        // 이메일로 회원을 찾고, 없으면 401(INVALID_CREDENTIALS) 에러
         User user = userRepository.findByEmail(request.email().trim())
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "이메일 또는 비밀번호가 올바르지 않습니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.INVALID_CREDENTIALS));
 
+        // 비밀번호가 틀려도 같은 401 에러 → 어느 쪽이 틀렸는지 알려주지 않아 가입 여부를 숨김
         if (!passwordEncoder.matches(
                 request.password(), user.getPassword())) {
-            throw new IllegalArgumentException(
-                    "이메일 또는 비밀번호가 올바르지 않습니다.");
+            throw new CustomException(ErrorCode.INVALID_CREDENTIALS);
         }
 
         String token = jwtService.generateToken(

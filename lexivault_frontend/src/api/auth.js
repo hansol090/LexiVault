@@ -7,6 +7,22 @@
 // 을 한 곳에서 처리하는 걸 권장.
 const API_BASE_URL = 'http://localhost:8080/api/auth'
 
+// 서버의 에러 응답(JSON)에서 화면에 보여줄 메시지를 꺼내는 함수
+async function readErrorMessage(response, fallback) {
+  // 응답 본문을 글자 그대로 읽기
+  const text = await response.text()
+
+  try {
+    // 본문을 JSON으로 해석 (형식: { status, code, message, errors })
+    const data = JSON.parse(text)
+    // 필드별 검증 메시지가 있으면 첫 번째 것을, 없으면 대표 메시지를 사용
+    return Object.values(data.errors ?? {})[0] ?? data.message ?? fallback
+  } catch {
+    // JSON이 아니면 본문 글자 그대로, 본문도 비었으면 기본 메시지 사용
+    return text || fallback
+  }
+}
+
 // 회원가입
 export async function signup({ name, email, password }) {
   const response = await fetch(`${API_BASE_URL}/signup`, {
@@ -17,15 +33,13 @@ export async function signup({ name, email, password }) {
     body: JSON.stringify({ name, email, password }),
   })
 
-  // [리뷰:낮음] 지금은 서버가 에러 바디를 거의 주지 않아(SecurityConfig의 /error 코멘트 참고) 'HTTP 401' 같은 문구가
-  // 그대로 노출될 수 있음. 백엔드가 JSON 에러를 내려주게 바뀌면 여기서 data.message 를 읽도록 맞출 것.
-  const message = await response.text()
-
+  // 실패하면 서버가 보낸 에러 메시지로 예외 발생 (예: "이미 가입된 이메일입니다.")
   if (!response.ok) {
-    throw new Error(message || `회원가입 실패: HTTP ${response.status}`)
+    throw new Error(await readErrorMessage(response, `회원가입 실패: HTTP ${response.status}`))
   }
 
-  return message
+  // 성공 시 서버의 안내 문구 반환
+  return await response.text()
 }
 
 // 로그인
@@ -38,9 +52,9 @@ export async function login({ email, password }) {
     body: JSON.stringify({ email, password }),
   })
 
+  // 실패하면 서버가 보낸 에러 메시지로 예외 발생 (예: "이메일 또는 비밀번호가 올바르지 않습니다.")
   if (!response.ok) {
-    const message = await response.text()
-    throw new Error(message || `로그인 실패: HTTP ${response.status}`)
+    throw new Error(await readErrorMessage(response, `로그인 실패: HTTP ${response.status}`))
   }
 
   const data = await response.json()

@@ -6,6 +6,8 @@ package com.archive.knowledgearchive.controller;
 import com.archive.knowledgearchive.dto.DocumentResponse;
 import com.archive.knowledgearchive.entity.Document;
 import com.archive.knowledgearchive.entity.User;
+import com.archive.knowledgearchive.exception.CustomException;
+import com.archive.knowledgearchive.exception.ErrorCode;
 import com.archive.knowledgearchive.repository.UserRepository;
 import com.archive.knowledgearchive.service.DocumentService;
 
@@ -38,7 +40,7 @@ public class DocumentController {
             @AuthenticationPrincipal Long userId,
             // [리뷰:높음] 요청 바디로 엔티티(Document)를 직접 받고 있음.
             //  ① JSON 필드가 엔티티 setter로 바로 들어감(지금은 user를 덮어써서 괜찮지만 필드가 늘수록 위험)
-            //  ② @Valid 검증이 없어 title이 비면 DB NOT NULL 제약에서 터져 500(또는 /error 문제로 401)이 남
+            //  ② @Valid 검증이 없어 title이 비면 DB NOT NULL 제약에서 실패함 (지금은 전역 예외 처리로 409 응답)
             // → 아래 같은 요청 DTO + @Valid 사용 권장:
             //   public record DocumentRequest(
             //       @NotBlank @Size(max = 200) String title,
@@ -47,11 +49,9 @@ public class DocumentController {
             //   ... @Valid @RequestBody DocumentRequest request
             @RequestBody Document document) {
 
-        // [리뷰:낮음] 여기서 던지는 IllegalArgumentException도 전역 예외 핸들러가 없어 500이 됨. 커스텀 예외 + @RestControllerAdvice로 처리 권장.
+        // 토큰 속 사용자 ID로 회원을 찾고, 없으면 404(USER_NOT_FOUND) 에러
         User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "사용자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
         // 로그인한 사용자를 작성자로 지정
         document.setUser(user);
@@ -74,27 +74,24 @@ public class DocumentController {
 
     // 본인의 문서 상세 조회
     @GetMapping("/{id}")
-    public ResponseEntity<DocumentResponse> getDocumentById(
+    public DocumentResponse getDocumentById(
             @PathVariable("id") Long id,
             @AuthenticationPrincipal Long userId) {
 
-        return documentService.getDocumentById(id, userId)
-                .map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.notFound().build());
+        // 문서가 없으면 서비스에서 404 예외가 발생해 GlobalExceptionHandler가 응답을 만듦
+        return documentService.getDocumentById(id, userId);
     }
 
     // 본인의 문서 수정
     @PutMapping("/{id}")
-    public ResponseEntity<DocumentResponse> updateDocument(
+    public DocumentResponse updateDocument(
             @PathVariable("id") Long id,
             @AuthenticationPrincipal Long userId,
             // [리뷰:높음] 수정도 등록과 동일하게 DocumentRequest + @Valid 로 교체 권장.
             @RequestBody Document document) {
 
-        return documentService
-                .updateDocument(id, userId, document)
-                .map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.notFound().build());
+        // 수정된 문서를 200 OK로 응답 (없으면 서비스에서 404 예외)
+        return documentService.updateDocument(id, userId, document);
     }
 
     // 본인의 문서 삭제
@@ -103,13 +100,10 @@ public class DocumentController {
             @PathVariable("id") Long id,
             @AuthenticationPrincipal Long userId) {
 
-        boolean deleted =
-                documentService.deleteDocument(id, userId);
+        // 삭제 실행 (없거나 남의 문서면 서비스에서 404 예외)
+        documentService.deleteDocument(id, userId);
 
-        if (!deleted) {
-            return ResponseEntity.notFound().build();
-        }
-
+        // 삭제 성공 시 본문 없이 204 No Content 응답
         return ResponseEntity.noContent().build();
     }
 }

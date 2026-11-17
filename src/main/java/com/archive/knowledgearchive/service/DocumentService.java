@@ -4,13 +4,14 @@ package com.archive.knowledgearchive.service;
 
 import com.archive.knowledgearchive.dto.DocumentResponse;
 import com.archive.knowledgearchive.entity.Document;
+import com.archive.knowledgearchive.exception.CustomException;
+import com.archive.knowledgearchive.exception.ErrorCode;
 import com.archive.knowledgearchive.repository.DocumentRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
 
 @Service
 @Transactional(readOnly = true)
@@ -41,42 +42,51 @@ public class DocumentService {
     }
 
     // 문서 상세 조회
-    public Optional<DocumentResponse> getDocumentById(
-            Long id, Long userId) {
-
-        return documentRepository.findByIdAndUser_Id(id, userId)
-                .map(DocumentResponse::from);
+    public DocumentResponse getDocumentById(Long id, Long userId) {
+        // 내 문서를 찾아 응답 DTO로 변환 (없거나 남의 문서면 findMyDocument에서 404)
+        return DocumentResponse.from(findMyDocument(id, userId));
     }
 
     // 문서 수정
     @Transactional
-    public Optional<DocumentResponse> updateDocument(
+    public DocumentResponse updateDocument(
             Long id, Long userId, Document request) {
 
-        return documentRepository
-                .findByIdAndUser_Id(id, userId)
-                .map(document -> {
-                    document.setTitle(request.getTitle());
-                    document.setContent(request.getContent());
-                    document.setSourceUrl(request.getSourceUrl());
+        // 수정할 내 문서 찾기 (없거나 남의 문서면 404)
+        Document document = findMyDocument(id, userId);
 
-                    // [리뷰:높음]
-                    //  ① 조회해 온 엔티티는 영속 상태라 save()가 필요 없음(변경 감지로 커밋 시 UPDATE 실행)
-                    //  ② 더 중요한 문제: @PreUpdate는 flush 때 실행되는데 DTO는 그 전에 만들어지므로
-                    //     응답의 updatedAt이 '수정 전 시간'으로 내려감. 상세 화면에 최종 수정일을 띄우면 틀린 값이 보임.
-                    // 해결: documentRepository.saveAndFlush(document) 로 바꾸거나,
-                    //       엔티티 update() 메서드 안에서 updatedAt = LocalDateTime.now() 를 직접 갱신.
-                    Document updatedDocument =
-                            documentRepository.save(document);
+        document.setTitle(request.getTitle());
+        document.setContent(request.getContent());
+        document.setSourceUrl(request.getSourceUrl());
 
-                    return DocumentResponse.from(updatedDocument);
-                });
+        // [리뷰:높음]
+        //  ① 조회해 온 엔티티는 영속 상태라 save()가 필요 없음(변경 감지로 커밋 시 UPDATE 실행)
+        //  ② 더 중요한 문제: @PreUpdate는 flush 때 실행되는데 DTO는 그 전에 만들어지므로
+        //     응답의 updatedAt이 '수정 전 시간'으로 내려감. 상세 화면에 최종 수정일을 띄우면 틀린 값이 보임.
+        // 해결: documentRepository.saveAndFlush(document) 로 바꾸거나,
+        //       엔티티 update() 메서드 안에서 updatedAt = LocalDateTime.now() 를 직접 갱신.
+        Document updatedDocument =
+                documentRepository.save(document);
+
+        return DocumentResponse.from(updatedDocument);
     }
 
     // 문서 삭제
     @Transactional
-    public boolean deleteDocument(Long id, Long userId) {
-        return documentRepository
-                .deleteByIdAndUser_Id(id, userId) > 0;
+    public void deleteDocument(Long id, Long userId) {
+        // 내 문서만 삭제하고, 지워진 개수를 받음
+        long deletedCount = documentRepository.deleteByIdAndUser_Id(id, userId);
+
+        // 하나도 지워지지 않았으면 없거나 남의 문서이므로 404
+        if (deletedCount == 0) {
+            throw new CustomException(ErrorCode.DOCUMENT_NOT_FOUND);
+        }
+    }
+
+    // 문서 ID + 로그인 사용자 ID로 내 문서를 찾는 공통 메서드 (조회·수정에서 함께 사용)
+    private Document findMyDocument(Long id, Long userId) {
+        // 두 조건이 모두 맞는 문서만 조회하고, 없으면 404(DOCUMENT_NOT_FOUND) 에러
+        return documentRepository.findByIdAndUser_Id(id, userId)
+                .orElseThrow(() -> new CustomException(ErrorCode.DOCUMENT_NOT_FOUND));
     }
 }
