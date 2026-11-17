@@ -1,7 +1,9 @@
 <script setup>
+// [리뷰] redirect 쿼리를 '/'로 시작할 때만 허용한 처리 좋음(외부 URL로 보내는 오픈 리다이렉트 방지).
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { login } from '../api/auth'
+// [리뷰:낮음] vue-router import가 두 줄로 나뉨. import { useRoute, useRouter } from 'vue-router' 한 줄로 합치기.
 import { useRoute } from 'vue-router'
 
 const route = useRoute()
@@ -25,6 +27,7 @@ async function handleLogin() {
         const redirect = route.query.redirect
 
         await router.push(
+            // [리뷰:낮음] '//'로 시작하는 값도 통과함. vue-router가 앱 내부 경로로 처리해서 실제 위험은 낮지만 !redirect.startsWith('//') 조건을 추가하면 더 확실함.
             typeof redirect === 'string' && redirect.startsWith('/')
                 ? redirect
                 : '/',
@@ -39,6 +42,11 @@ async function handleLogin() {
 
 <template>
     <main class="auth-page">
+        <!--
+          [리뷰:중간] 회원가입 후 /login?registered=true 로 이동하지만 이 화면에서 안내가 없음.
+          route.query.registered === 'true' 일 때 '회원가입이 완료되었습니다. 로그인해 주세요.' 문구를 보여주면 흐름이 자연스러움.
+          (SignupView의 successMessage는 곧바로 페이지를 이동해서 사실상 보이지 않음)
+        -->
         <form class="auth-card" @submit.prevent="handleLogin">
             <div class="brand-icon">L</div>
             <h1>LexiVault</h1>

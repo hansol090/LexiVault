@@ -1,4 +1,5 @@
 <script setup>
+// [리뷰] 상세/수정/삭제를 한 화면에서 처리하고, 수정 취소 시 원래 값으로 되돌리는 처리까지 잘 되어 있음.
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getDocument, updateDocument, deleteDocument } from '../api/documents'
@@ -6,6 +7,9 @@ import { getDocument, updateDocument, deleteDocument } from '../api/documents'
 const route = useRoute()
 const router = useRouter()
 
+// [리뷰:중간] 변수명 document가 브라우저 전역 객체 window.document를 가림.
+// 지금은 문제 없지만 나중에 document.title, document.querySelector 등을 쓰려 할 때 헷갈리는 버그가 생기기 쉬움.
+// doc 또는 documentData로 이름 변경 권장.
 const document = ref(null)
 const isLoading = ref(true)
 const isEditing = ref(false)
@@ -23,6 +27,9 @@ async function loadDocument() {
     errorMessage.value = ''
 
     try {
+        // [리뷰:낮음] 같은 컴포넌트에서 /documents/1 → /documents/2 로 이동하면 onMounted가 다시 안 불려 이전 데이터가 남음.
+        // watch(() => route.params.id, loadDocument) 로 대응 가능.
+        // 또 editForm 초기화 코드가 여기와 cancelEditing()에 중복 → resetEditForm() 함수로 추출 권장.
         document.value = await getDocument(route.params.id)
 
         editForm.value = {
@@ -60,6 +67,9 @@ async function saveDocument() {
     isSaving.value = true
     errorMessage.value = ''
 
+    // [리뷰:중간] sourceUrl 형식 검증이 없음. input type="url"은 <form> submit일 때만 브라우저 검증이 동작하는데,
+    // 여기는 버튼 @click이라 'abc' 같은 값도 그대로 저장됨. 등록 화면처럼 /^https?:\/\/.+/i 검사를 추가하거나
+    // 수정 영역을 <form @submit.prevent="saveDocument"> 로 감싸는 걸 권장.
     try {
         document.value = await updateDocument(
             route.params.id,
@@ -79,6 +89,7 @@ async function saveDocument() {
 }
 
 async function removeDocument() {
+    // [리뷰:참고] confirm은 지금 단계에 적합. 삭제 요청 중 중복 클릭 방지(isDeleting 상태)를 추가하면 더 안전함.
     const confirmed = window.confirm('이 자료를 삭제할까요?')
 
     if (!confirmed) return
@@ -108,6 +119,7 @@ onMounted(loadDocument)
         <p v-if="isLoading" class="message">자료를 불러오는 중...</p>
 
         <section v-else-if="document" class="detail-card">
+            <!-- [리뷰:낮음] role="alert"를 추가하면 스크린리더가 에러를 바로 읽어줌 (Login/Signup 화면과 통일). -->
             <p v-if="errorMessage" class="error-message">
                 {{ errorMessage }}
             </p>
@@ -149,6 +161,10 @@ onMounted(loadDocument)
                     {{ document.content || '본문이 없습니다.' }}
                 </p>
 
+                <!--
+                  [리뷰:낮음] 수정 기능이 있으니 최종 수정일(updatedAt)도 함께 보여주면 좋음.
+                  단, 현재 백엔드 수정 응답의 updatedAt이 수정 전 값으로 내려오는 문제가 있음 (DocumentService 코멘트 참고).
+                -->
                 <p class="date" v-if="document.createdAt">
                     등록일: {{ new Date(document.createdAt).toLocaleString('ko-KR') }}
                 </p>

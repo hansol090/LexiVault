@@ -1,4 +1,8 @@
 <script setup>
+// [리뷰] 목록 조회 / 로딩 / 에러 / 빈 상태 분기가 잘 나뉘어 있음. 주요 이슈:
+//  ① <style>에 scoped가 없어 전역 스타일이 다른 화면으로 새어 나감
+//  ② 로그아웃 버튼·날짜 스타일이 모바일 미디어쿼리 안에만 있어 데스크톱에서 스타일이 안 먹음
+//  ③ 사이드바 메뉴(내 자료/즐겨찾기/태그)가 실제로는 화면을 바꾸지 않음
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getDocuments } from '../api/documents'
@@ -12,6 +16,8 @@ function openCreatePage() {
 
 const searchQuery = ref('')
 const selectedType = ref('ALL')
+// [리뷰:중간] activeMenu는 제목/브레드크럼만 바꾸고 목록은 그대로임(즐겨찾기·태그 관리를 눌러도 같은 화면).
+// 기능 준비 전이라면 메뉴를 비활성화('준비 중' 표시)하거나, /favorites /tags 라우트로 분리해 URL과 화면을 일치시키는 걸 권장.
 const activeMenu = ref('dashboard')
 const documents = ref([])
 const isLoading = ref(false)
@@ -38,6 +44,7 @@ const stats = computed(() => [
     icon: '▤',
     color: 'purple',
   },
+  // [리뷰:낮음] 즐겨찾기 수가 0으로 고정. 백엔드 기능이 생기기 전까지는 카드를 숨기거나 '준비 중'으로 표시하는 게 자연스러움.
   {
     label: '즐겨찾기',
     value: 0,
@@ -65,6 +72,8 @@ async function loadDocuments() {
     }
 
     documents.value = data
+    // [리뷰:중간] 토큰 만료(401)로 실패해도 '다시 시도하기'만 보여줘서 사용자가 빠져나올 방법이 없음.
+    // 401이면 logout() 후 로그인 화면으로 보내야 함(공통 API client에서 처리 권장).
   } catch (error) {
     errorMessage.value =
       error.message || '문서 목록을 불러오지 못했습니다.'
@@ -73,6 +82,7 @@ async function loadDocuments() {
   }
 }
 
+// [리뷰:낮음] 주석은 '제목 검색'이지만 실제로는 제목+본문+URL을 검색함. 주석과 input placeholder('자료 제목을 검색해 보세요')를 함께 맞출 것.
 // 제목 검색
 const filteredDocuments = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
@@ -88,6 +98,8 @@ const filteredDocuments = computed(() => {
       content.includes(query) ||
       sourceUrl.includes(query)
 
+    // [리뷰:낮음] 자료 유형 판별(sourceUrl 유무)이 여기, 아래 템플릿, DocumentDetail 세 곳에 반복됨.
+    // getDocumentType(doc) 유틸로 빼거나 백엔드 DocumentResponse에 type 필드를 추가하면 한 곳에서 관리 가능.
     const type = doc.sourceUrl ? 'LINK' : 'TEXT'
     const matchesType =
       selectedType.value === 'ALL' ||
@@ -118,6 +130,7 @@ onMounted(() => {
 <template>
   <div class="app-shell">
     <aside class="sidebar">
+      <!-- [리뷰:낮음] href="#" + @click.prevent 대신 <RouterLink to="/"> 사용 권장. -->
       <a class="brand" href="#" @click.prevent="activeMenu = 'dashboard'">
         <span class="brand-icon">L</span>
         <span>Lexi<span class="brand-light">Vault</span></span>
@@ -139,6 +152,10 @@ onMounted(() => {
           <strong>나만의 지식 공간</strong>
           <p>흩어진 정보를 한곳에 모으고 체계적으로 관리하세요.</p>
         </div>
+        <!--
+          [리뷰:낮음] 'My Workspace'가 하드코딩. auth.js의 getCurrentUser()로 로그인한 사용자 이름/이메일을 보여주면 완성도가 올라감
+          (아바타 'L'도 이름 첫 글자로).
+        -->
         <div class="profile">
           <div class="avatar">L</div>
           <div>
@@ -154,6 +171,10 @@ onMounted(() => {
 
     <main class="main-content">
       <header class="topbar">
+        <!--
+          [리뷰:낮음] menuItems.find(...)가 템플릿 두 곳(브레드크럼, h1)에서 반복됨.
+          const activeMenuLabel = computed(() => menuItems.find((i) => i.id === activeMenu.value)?.label) 로 빼면 깔끔함.
+        -->
         <div class="breadcrumb">Workspace <span>/</span> {{menuItems.find(item => item.id === activeMenu)?.label}}
         </div>
         <div class="topbar-right">
@@ -179,6 +200,7 @@ onMounted(() => {
         <div class="search-box">
           <span class="search-icon">⌕</span>
           <input v-model="searchQuery" placeholder="자료 제목을 검색해 보세요..." aria-label="자료 검색" />
+          <!-- [리뷰:낮음] 입력 즉시 필터링되므로 '검색' kbd는 동작 없는 장식. 단축키(예: '/' 누르면 포커스)를 연결하거나 제거 권장. -->
           <kbd>검색</kbd>
         </div>
 
@@ -196,6 +218,7 @@ onMounted(() => {
               <span class="stat-icon" :class="stat.color">{{ stat.icon }}</span>
             </div>
             <div class="stat-value">{{ stat.value }}</div>
+            <!-- [리뷰:낮음] 모든 카드에 같은 안내 문구가 고정됨. 값이 0일 때만 보이도록 v-if 처리하거나 카드별 문구로 바꾸는 걸 권장. -->
             <div class="stat-foot">자료를 추가하면 여기에 표시됩니다.</div>
           </article>
         </section>
@@ -206,6 +229,7 @@ onMounted(() => {
               <h2>{{ searchQuery ? '검색 결과' : '최근 자료' }}</h2>
               <p>저장한 지식을 한눈에 확인하세요.</p>
             </div>
+            <!-- [리뷰:낮음] '전체 자료' 버튼도 activeMenu만 바꿔서 화면 변화가 없음(위 activeMenu 코멘트와 같은 문제). -->
             <button class="text-button" @click="activeMenu = 'documents'">
               전체 자료 <span>→</span>
             </button>
@@ -228,6 +252,10 @@ onMounted(() => {
           </div>
 
           <!-- 문서가 없거나 검색 결과가 없는 경우 -->
+          <!--
+            [리뷰:낮음] 유형 필터(텍스트/링크)로 결과가 0건일 때도 '아직 저장한 자료가 없어요'와 '첫 번째 자료 추가하기'가 보임.
+            documents.length === 0 (진짜 비어 있음)과 filteredDocuments.length === 0 (필터 결과 없음)을 나눠서 문구를 다르게 주는 걸 권장.
+          -->
           <div v-else-if="filteredDocuments.length === 0" class="empty-state">
             <div class="empty-illustration">
               <div class="paper paper-back"></div>
@@ -258,6 +286,10 @@ onMounted(() => {
 
           <!-- 실제 DB 문서 목록 -->
           <div v-else class="document-grid">
+            <!--
+              [리뷰:중간] article에 @click만 있어서 키보드(Tab/Enter)로는 상세에 들어갈 수 없음(접근성).
+              <RouterLink :to="`/documents/${doc.id}`" class="document-card"> 로 바꾸면 키보드 이동, 새 탭 열기까지 해결됨.
+            -->
             <article v-for="doc in filteredDocuments" :key="doc.id" class="document-card" @click="openDocument(doc.id)">
               <span class="document-type">
                 {{ doc.sourceUrl ? '링크 자료' : '텍스트 자료' }}
@@ -285,6 +317,13 @@ onMounted(() => {
 </template>
 
 <style>
+/*
+ * [리뷰:높음] <style>에 scoped가 없어서 :root, *, body, h1, button, kbd 등 아래 모든 규칙이 앱 전체에 적용됨.
+ * 게다가 이 컴포넌트가 '한 번 로드된 뒤'부터 적용되므로, 로그인 화면에서 새로고침했을 때와
+ * 대시보드를 거쳐 왔을 때 다른 화면의 h1/버튼 모양이 달라질 수 있음.
+ * → 전역 규칙(:root, *, body, button/input, 폰트 @import)은 src/assets/main.css로 옮겨 main.js에서 import하고,
+ *   이 블록은 <style scoped>로 변경 권장.
+ */
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap');
 
 :root {
@@ -845,6 +884,7 @@ kbd {
   font-size: 13px;
 }
 
+/* [리뷰:낮음] 본문이 길면 카드 높이가 계속 늘어남. 3줄 말줄임 권장: display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; */
 .document-card p {
   color: #89869c;
   font-size: 11px;
@@ -955,6 +995,12 @@ kbd {
     margin-top: 30px;
   }
 
+  /*
+   * [리뷰:높음] .document-date 와 .logout-button(+ :hover) 스타일이 @media (max-width: 700px) 안에 들어가 있음.
+   * 그래서 데스크톱에서는 로그아웃 버튼이 브라우저 기본 버튼 모양으로, 날짜도 스타일 없이 보임.
+   * 이 규칙들을 미디어쿼리 밖으로 옮길 것.
+   * 또 모바일에서는 .sidebar-bottom 이 display: none 이라 로그아웃 버튼 자체가 사라짐 → 모바일용 로그아웃 위치(예: topbar)도 필요.
+   */
   .document-date {
     display: block;
     margin-top: 12px;
@@ -981,6 +1027,7 @@ kbd {
   }
 }
 
+/* [리뷰:낮음] .document-card 규칙이 위쪽과 여기 두 곳에 나뉘어 있음. 하나로 합치면 관리가 쉬움. */
 .document-card {
   cursor: pointer;
   transition: transform 0.2s, box-shadow 0.2s;

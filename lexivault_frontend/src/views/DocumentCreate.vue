@@ -1,14 +1,19 @@
 <script setup>
+// [리뷰] 클라이언트 검증(제목/본문/URL 형식)과 저장 중 버튼 비활성화가 잘 되어 있음.
+// 가장 큰 이슈는 화면에 있는 입력값 일부(유형 Markdown, 태그)가 실제로는 저장되지 않는다는 점.
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { createDocument } from '@/api/documents'
 
 const router = useRouter()
 
+// [리뷰:낮음] 이 파일만 들여쓰기가 4칸(다른 파일은 2칸). .prettierrc가 있으니 npm run format 으로 통일 권장.
 const form = ref({
     title: '',
     type: 'TEXT',
     content: '',
+    // [리뷰:높음] 태그를 입력받지만 payload에 포함되지 않고 백엔드에도 tags 필드가 없음 → 사용자는 저장된 줄 알지만 사라짐.
+    // 백엔드(Tag 엔티티 + 다대다)가 준비될 때까지 태그 입력 영역을 숨기거나 '준비 중'으로 표시 권장.
     tags: [],
 })
 
@@ -24,6 +29,11 @@ const contentPlaceholder = computed(() =>
         : '나중에 다시 참고할 내용을 기록해 보세요.',
 )
 
+// [리뷰:중간] 한글 입력 중 Enter를 누르면 IME 조합이 끝나기 전에 keydown이 발생해
+// 마지막 글자가 남거나 태그가 두 번 들어가는 문제가 흔함. 조합 중에는 무시하도록 처리 권장:
+//   function addTag(event) {
+//     if (event?.isComposing) return
+//     ...
 function addTag() {
     const tag = tagInput.value.trim().replace(/^#/, '')
 
@@ -75,6 +85,10 @@ async function submitForm() {
     isSaving.value = true
 
     try {
+        // [리뷰:중간] 유형이 'MARKDOWN'이어도 일반 텍스트로 저장되고, 다시 불러올 때 유형 정보가 없음.
+        // 백엔드에 type 컬럼(enum)을 추가하거나, 지원 전까지 Markdown 옵션을 빼는 걸 권장.
+        // 또 URL 유형이면 메모(content)를 함께 남길 수 없는데, '링크 + 메모'를 같이 저장하는 경우가 많으니
+        // URL 입력칸을 본문과 별도로 두는 구조도 고려 (상세 화면 수정 폼은 이미 그렇게 되어 있음).
         const payload = {
             title: form.value.title.trim(),
             content:
@@ -90,6 +104,7 @@ async function submitForm() {
         await createDocument(payload)
 
         router.push('/')
+        // [리뷰:낮음] error.message를 버리고 고정 문구만 보여줌. 서버가 검증 메시지를 내려주게 되면 그 메시지를 보여주는 편이 원인 파악에 좋음.
     } catch (error) {
         console.error('문서 등록 오류:', error)
 
@@ -126,6 +141,7 @@ async function submitForm() {
 
                 <div class="form-section">
                     <label for="type">자료 유형 <span>*</span></label>
+                    <!-- [리뷰:낮음] Markdown 옵션은 아직 저장 시 구분되지 않음 (위 script 코멘트 참고) -->
                     <select id="type" v-model="form.type">
                         <option value="TEXT">텍스트 메모</option>
                         <option value="URL">웹 링크</option>
@@ -136,6 +152,7 @@ async function submitForm() {
                 <div class="form-section">
                     <div class="label-row">
                         <label for="content">{{ contentLabel }} <span>*</span></label>
+                        <!-- [리뷰:참고] URL 유형일 때 sourceUrl은 DB에서 2048자 제한. 유형별로 maxlength를 다르게 주면 서버 에러를 미리 막을 수 있음. -->
                         <span class="character-count">{{ form.content.length }}자</span>
                     </div>
                     <textarea id="content" v-model="form.content" rows="9" :placeholder="contentPlaceholder"></textarea>

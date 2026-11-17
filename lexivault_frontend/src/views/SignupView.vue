@@ -1,5 +1,6 @@
 
 <script setup>
+// [리뷰] 서버와 같은 비밀번호 길이 규칙(8~72자)을 클라이언트에서도 검사한 점 좋음.
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { signup } from '../api/auth'
@@ -9,6 +10,8 @@ const name = ref('')
 const email = ref('')
 const password = ref('')
 const errorMessage = ref('')
+// [리뷰:낮음] 성공 직후 바로 /login으로 이동해서 successMessage는 거의 보이지 않음.
+// 이 상태와 템플릿의 success-message를 제거하고, LoginView에서 registered 쿼리로 안내하는 방식으로 정리 권장.
 const successMessage = ref('')
 const loading = ref(false)
 
@@ -16,6 +19,8 @@ async function handleSignup() {
   errorMessage.value = ''
   successMessage.value = ''
 
+  // [리뷰:낮음] 이름이 공백만('   ')이면 required는 통과하지만 trim 후 빈 값이 되어 서버 @NotBlank에서 실패함.
+  // if (!name.value.trim()) 검사도 추가 권장.
   if (password.value.length < 8 || password.value.length > 72) {
     errorMessage.value = '비밀번호는 8~72자로 입력해 주세요.'
     return
