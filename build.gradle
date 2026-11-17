@@ -1,3 +1,4 @@
+// [리뷰] Spring Boot 4 + JPA + Validation + Security + jjwt 구성이 프로젝트 목적에 딱 맞게 깔끔함.
 plugins {
 	id 'java'
 	id 'org.springframework.boot' version '4.1.1'
@@ -25,9 +26,16 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	// [리뷰:중간] 보안 테스트용 의존성 추가 권장:
+	//   testImplementation 'org.springframework.security:spring-security-test'
+	// @WithMockUser, MockMvc로 '타인 문서 접근 시 404' 같은 시나리오를 테스트 코드로 남기면 포트폴리오에서 큰 강점이 됨.
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
+	// [리뷰:낮음] security/jjwt 의존성이 devtools 아래에 섞여 있음. 웹/데이터/보안/테스트 순으로 묶어 두면 읽기 편함.
 	implementation 'org.springframework.boot:spring-boot-starter-security'
+	// [리뷰:낮음] jjwt-jackson은 Jackson 2(com.fasterxml)에 의존함. Boot 4는 기본이 Jackson 3라
+	// 두 버전이 함께 들어올 수 있으니 ./gradlew dependencies 로 한 번 확인해 볼 것.
+	// (클레임이 단순해서 동작에는 문제 없을 가능성이 높음)
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
 	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
 	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'

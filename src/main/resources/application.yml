@@ -1,5 +1,7 @@
+# [리뷰] DB 계정을 환경변수로 뺀 점 좋음. 운영/개발 분리와 JWT 설정 위치만 정리하면 됨.
 spring:
   datasource:
+    # [리뷰:낮음] url도 ${DB_URL:jdbc:postgresql://localhost:5432/knowledge_archive} 처럼 기본값 있는 환경변수로 빼면 배포 시 yml 수정이 필요 없음.
     url: jdbc:postgresql://localhost:5432/knowledge_archive
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
@@ -7,5 +9,16 @@ spring:
 
   jpa:
     hibernate:
+      # [리뷰:중간] ddl-auto: update 는 개발용. 배포 전에는 validate + Flyway(또는 Liquibase)로 스키마 이력을 관리 권장.
+      # application-dev.yml / application-prod.yml 로 프로필을 나누면 깔끔함.
+      # 참고: update는 기존 컬럼의 NOT NULL 같은 제약 변경은 반영하지 않음.
       ddl-auto: update
+    # [리뷰:낮음] show-sql 대신 logging.level.org.hibernate.SQL: debug 를 쓰면 로거로 출력되고 프로필별로 끌 수 있음.
     show-sql: true
+# [리뷰:중간] spring.jpa.open-in-view 기본값(true)은 기동 시 경고가 뜨고 응답이 끝날 때까지 DB 커넥션을 잡고 있음.
+# REST API라면 꺼두는 걸 권장 (spring.jpa 아래에 open-in-view: false).
+#
+# [리뷰:중간] JwtService가 @Value("${JWT_SECRET}")로 환경변수를 직접 읽고 있음. 아래처럼 설정을 yml에 모아두면 필요한 값이 한눈에 보임.
+# jwt:
+#   secret: ${JWT_SECRET}
+#   expiration-ms: 3600000

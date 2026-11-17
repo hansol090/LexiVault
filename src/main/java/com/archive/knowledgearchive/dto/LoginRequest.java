@@ -1,3 +1,4 @@
+// [리뷰] 검증 어노테이션과 메시지 구성 좋음. 특이사항 없음.
 
 package com.archive.knowledgearchive.dto;
 

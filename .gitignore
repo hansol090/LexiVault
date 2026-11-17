@@ -54,3 +54,6 @@ bin/
 !.env.example
 application-local.yml
 application-local.yaml
+.metadata/
+node_modules/
+dist/

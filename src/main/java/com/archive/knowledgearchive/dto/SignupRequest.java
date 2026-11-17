@@ -1,3 +1,4 @@
+// [리뷰] 검증 구성 좋음.
 package com.archive.knowledgearchive.dto;
 
 import jakarta.validation.constraints.Email;
@@ -16,6 +17,8 @@ public record SignupRequest(
     String email,
 
     @NotBlank(message = "비밀번호를 입력해 주세요.")
+    // [리뷰:참고] max = 72 는 BCrypt가 72바이트까지만 사용하는 점을 고려한 좋은 설정.
+    // 단 72'자'와 72'바이트'는 다름(한글 1자 = 3바이트). 영문/숫자/특수문자 조합 규칙(@Pattern)도 고려해 볼 만함.
     @Size(min = 8, max = 72, message = "비밀번호는 8~72자여야 합니다.")
     String password
 

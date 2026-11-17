@@ -1,3 +1,4 @@
+// [리뷰] 클래스 레벨 readOnly + 쓰기 메서드만 @Transactional 오버라이드한 구성 좋음.
 
 package com.archive.knowledgearchive.service;
 
@@ -23,12 +24,15 @@ public class DocumentService {
 
     // 문서 등록
     @Transactional
+    // [리뷰:중간] 컨트롤러의 사용자 조회 로직을 여기로 옮기고 시그니처를
+    // createDocument(Long userId, DocumentRequest request) 로 바꾸는 걸 권장. new Document(...) 생성도 서비스 안에서.
     public DocumentResponse createDocument(Document document) {
         Document savedDocument = documentRepository.save(document);
         return DocumentResponse.from(savedDocument);
     }
 
     // 사용자별 문서 목록 조회
+    // [리뷰:낮음] 리포지토리를 OrderByCreatedAtDesc 로 바꾸면 여기도 함께 변경.
     public List<DocumentResponse> getAllDocuments(Long userId) {
         return documentRepository.findAllByUser_Id(userId)
                 .stream()
@@ -56,6 +60,12 @@ public class DocumentService {
                     document.setContent(request.getContent());
                     document.setSourceUrl(request.getSourceUrl());
 
+                    // [리뷰:높음]
+                    //  ① 조회해 온 엔티티는 영속 상태라 save()가 필요 없음(변경 감지로 커밋 시 UPDATE 실행)
+                    //  ② 더 중요한 문제: @PreUpdate는 flush 때 실행되는데 DTO는 그 전에 만들어지므로
+                    //     응답의 updatedAt이 '수정 전 시간'으로 내려감. 상세 화면에 최종 수정일을 띄우면 틀린 값이 보임.
+                    // 해결: documentRepository.saveAndFlush(document) 로 바꾸거나,
+                    //       엔티티 update() 메서드 안에서 updatedAt = LocalDateTime.now() 를 직접 갱신.
                     Document updatedDocument =
                             documentRepository.save(document);
 

@@ -1,3 +1,4 @@
+// [리뷰] 이메일 유니크 제약을 DB 레벨에 건 점 좋음(서비스의 existsByEmail만으로는 동시 가입 요청을 못 막음).
 package com.archive.knowledgearchive.entity;
 
 import jakarta.persistence.*;
@@ -28,6 +29,7 @@ public class User {
     private String email;
 
     // 평문 비밀번호가 아닌 BCrypt 해시를 저장할 필드
+    // [리뷰:참고] 엔티티를 JSON으로 직접 내보내는 곳이 없어 @JsonIgnore는 안전장치 역할. 유지해도 무방. 권한이 필요해지면 role 컬럼(USER/ADMIN)을 여기에 추가.
     @JsonIgnore
     @Column(name = "password", nullable = false, length = 255)
     private String password;

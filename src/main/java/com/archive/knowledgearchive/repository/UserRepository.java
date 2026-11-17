@@ -1,3 +1,4 @@
+// [리뷰] 특이사항 없음. (이메일 대소문자 정규화는 UserService 코멘트 참고)
 package com.archive.knowledgearchive.repository;
 
 import com.archive.knowledgearchive.entity.User;
