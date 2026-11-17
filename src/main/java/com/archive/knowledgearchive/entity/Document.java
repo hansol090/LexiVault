@@ -4,10 +4,6 @@ package com.archive.knowledgearchive.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
-// [리뷰:낮음] 위에서 jakarta.persistence.* 를 이미 import했으므로 아래 3줄은 중복. 삭제 가능.
-import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 
 @Entity
 @Table(name = "documents")
@@ -31,7 +27,7 @@ public class Document {
 
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
-    
+
     // [리뷰:중간] 모든 문서는 작성자가 있어야 하므로 @JoinColumn(name = "user_id", nullable = false) 권장.
     // ddl-auto: update는 기존 컬럼 제약을 바꾸지 않으니 기존 테이블은 직접 변경 필요:
     //   ALTER TABLE documents ALTER COLUMN user_id SET NOT NULL;  (user_id가 비어 있는 행이 있으면 먼저 정리)
@@ -39,15 +35,23 @@ public class Document {
     @JoinColumn(name = "user_id")
     private User user;
 
+    // JPA가 DB에서 조회한 데이터로 객체를 만들 때 사용하는 기본 생성자 (외부에서는 사용 불가)
     protected Document() {
     }
 
-    public Document(String title, String content, String sourceUrl) {
+    // 새 문서를 만드는 생성자: 작성자(user)까지 함께 받아 "작성자 없는 문서"가 만들어지지 않게 함
+    public Document(String title, String content, String sourceUrl, User user) {
+        // 제목 저장
         this.title = title;
+        // 본문 저장
         this.content = content;
+        // 출처 URL 저장
         this.sourceUrl = sourceUrl;
+        // 작성자 저장
+        this.user = user;
     }
 
+    // DB에 처음 저장(INSERT)되기 직전에 자동 실행: 생성·수정 시각을 현재 시각으로 기록
     @PrePersist
     protected void onCreate() {
         LocalDateTime now = LocalDateTime.now();
@@ -55,11 +59,20 @@ public class Document {
         updatedAt = now;
     }
 
-    // [리뷰:중간] @PreUpdate는 flush 시점에 호출됨. DocumentService.updateDocument가 flush 전에 DTO를 만들기 때문에
-    // 수정 API 응답의 updatedAt이 '수정 전 값'으로 내려감 (DocumentService 코멘트 참고).
+    // DB에 수정(UPDATE)되기 직전(flush 시점)에 자동 실행: 수정 시각을 현재 시각으로 갱신
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
+    }
+
+    // 문서 내용 수정: setter 3개 대신 "수정"이라는 의미가 드러나는 메서드 하나로 묶음
+    public void update(String title, String content, String sourceUrl) {
+        // 제목 변경
+        this.title = title;
+        // 본문 변경
+        this.content = content;
+        // 출처 URL 변경
+        this.sourceUrl = sourceUrl;
     }
 
     public Long getId() {
@@ -77,7 +90,7 @@ public class Document {
     public String getSourceUrl() {
         return sourceUrl;
     }
-    
+
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
@@ -85,27 +98,8 @@ public class Document {
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
     }
-    
-    // [리뷰:낮음] setter를 열어두면 어디서든 값이 바뀔 수 있음. 수정은 의미 있는 메서드 하나로 묶는 걸 권장:
-    //   public void update(String title, String content, String sourceUrl) { ... }
-    // (엔티티를 @RequestBody로 받을 수 있는 것도 이 setter들 때문)
-    public void setTitle(String title) {
-        this.title = title;
-    }
 
-    public void setContent(String content) {
-        this.content = content;
-    }
-
-    public void setSourceUrl(String sourceUrl) {
-        this.sourceUrl = sourceUrl;
-    }
-    
     public User getUser() {
         return user;
-    }
-
-    public void setUser(User user) {
-        this.user = user;
     }
 }

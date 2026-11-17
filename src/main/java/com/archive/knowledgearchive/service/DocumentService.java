@@ -2,11 +2,14 @@
 
 package com.archive.knowledgearchive.service;
 
+import com.archive.knowledgearchive.dto.DocumentRequest;
 import com.archive.knowledgearchive.dto.DocumentResponse;
 import com.archive.knowledgearchive.entity.Document;
+import com.archive.knowledgearchive.entity.User;
 import com.archive.knowledgearchive.exception.CustomException;
 import com.archive.knowledgearchive.exception.ErrorCode;
 import com.archive.knowledgearchive.repository.DocumentRepository;
+import com.archive.knowledgearchive.repository.UserRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,15 +22,32 @@ public class DocumentService {
 
     private final DocumentRepository documentRepository;
 
-    public DocumentService(DocumentRepository documentRepository) {
+    // 문서 작성자를 찾기 위한 리포지토리 (컨트롤러에서 이곳으로 옮겨 옴)
+    private final UserRepository userRepository;
+
+    // 스프링이 두 리포지토리를 자동으로 넣어 주는 생성자 주입
+    public DocumentService(
+            DocumentRepository documentRepository,
+            UserRepository userRepository) {
         this.documentRepository = documentRepository;
+        this.userRepository = userRepository;
     }
 
     // 문서 등록
     @Transactional
-    // [리뷰:중간] 컨트롤러의 사용자 조회 로직을 여기로 옮기고 시그니처를
-    // createDocument(Long userId, DocumentRequest request) 로 바꾸는 걸 권장. new Document(...) 생성도 서비스 안에서.
-    public DocumentResponse createDocument(Document document) {
+    public DocumentResponse createDocument(Long userId, DocumentRequest request) {
+        // 토큰 속 사용자 ID로 작성자를 찾고, 없으면 404(USER_NOT_FOUND) 에러
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+
+        // 요청 값으로 새 문서 엔티티 생성 (제목 앞뒤 공백은 제거, 작성자는 로그인한 사용자로 고정)
+        Document document = new Document(
+                request.title().trim(),
+                request.content(),
+                request.sourceUrl(),
+                user);
+
+        // DB에 저장하고, 저장된 결과를 응답 DTO로 변환해 반환
         Document savedDocument = documentRepository.save(document);
         return DocumentResponse.from(savedDocument);
     }
@@ -49,26 +69,22 @@ public class DocumentService {
 
     // 문서 수정
     @Transactional
-    public DocumentResponse updateDocument(
-            Long id, Long userId, Document request) {
-
+    public DocumentResponse updateDocument(Long id, Long userId, DocumentRequest request) {
         // 수정할 내 문서 찾기 (없거나 남의 문서면 404)
         Document document = findMyDocument(id, userId);
 
-        document.setTitle(request.getTitle());
-        document.setContent(request.getContent());
-        document.setSourceUrl(request.getSourceUrl());
+        // 엔티티의 update 메서드로 값 변경 (영속 상태라 save() 없이도 커밋 때 UPDATE가 실행됨 = 변경 감지)
+        document.update(
+                request.title().trim(),
+                request.content(),
+                request.sourceUrl());
 
-        // [리뷰:높음]
-        //  ① 조회해 온 엔티티는 영속 상태라 save()가 필요 없음(변경 감지로 커밋 시 UPDATE 실행)
-        //  ② 더 중요한 문제: @PreUpdate는 flush 때 실행되는데 DTO는 그 전에 만들어지므로
-        //     응답의 updatedAt이 '수정 전 시간'으로 내려감. 상세 화면에 최종 수정일을 띄우면 틀린 값이 보임.
-        // 해결: documentRepository.saveAndFlush(document) 로 바꾸거나,
-        //       엔티티 update() 메서드 안에서 updatedAt = LocalDateTime.now() 를 직접 갱신.
-        Document updatedDocument =
-                documentRepository.save(document);
+        // 변경 내용을 지금 바로 DB에 반영 → 이때 @PreUpdate가 실행되어 updatedAt이 새 시각으로 바뀜
+        // (flush 없이 DTO를 만들면 응답에 '수정 전 시각'이 담기던 문제를 해결)
+        documentRepository.flush();
 
-        return DocumentResponse.from(updatedDocument);
+        // 수정 시각까지 반영된 문서를 응답 DTO로 변환해 반환
+        return DocumentResponse.from(document);
     }
 
     // 문서 삭제
