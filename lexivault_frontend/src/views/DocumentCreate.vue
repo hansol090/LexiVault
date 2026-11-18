@@ -104,12 +104,12 @@ async function submitForm() {
         await createDocument(payload)
 
         router.push('/')
-        // [리뷰:낮음] error.message를 버리고 고정 문구만 보여줌. 서버가 검증 메시지를 내려주게 되면 그 메시지를 보여주는 편이 원인 파악에 좋음.
     } catch (error) {
         console.error('문서 등록 오류:', error)
 
+        // 서버가 보낸 메시지(예: "제목은 200자 이하여야 합니다.")를 그대로 보여주고, 없으면 기본 문구 사용
         errorMessage.value =
-            '자료 저장에 실패했습니다. 로그인 상태와 서버 연결을 확인해 주세요.'
+            error.message || '자료 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.'
     } finally {
         isSaving.value = false
     }

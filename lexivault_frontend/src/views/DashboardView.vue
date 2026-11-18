@@ -72,9 +72,8 @@ async function loadDocuments() {
     }
 
     documents.value = data
-    // [리뷰:중간] 토큰 만료(401)로 실패해도 '다시 시도하기'만 보여줘서 사용자가 빠져나올 방법이 없음.
-    // 401이면 logout() 후 로그인 화면으로 보내야 함(공통 API client에서 처리 권장).
   } catch (error) {
+    // 401(만료·로그인 필요)은 client.js가 로그인 화면으로 보내 주고, 그 외 에러만 화면에 표시
     errorMessage.value =
       error.message || '문서 목록을 불러오지 못했습니다.'
   } finally {

@@ -1,104 +1,29 @@
+// 문서(자료) 관련 API 모음
+// 주소·토큰·에러 처리는 모두 client.js의 request()가 맡고, 이 파일은 "어떤 요청을 보낼지"만 정의한다
+import { request } from './client'
 
-// [리뷰:중간] auth.js와 BASE_URL·헤더·에러 처리가 중복됨. 공통 client로 묶는 걸 권장 (auth.js 코멘트 참고).
-const API_BASE_URL = 'http://localhost:8080/api/documents'
-
-function getAuthHeaders() {
-  const token = localStorage.getItem('accessToken')
-
-  if (!token) {
-    throw new Error('로그인이 필요합니다.')
-  }
-
-  return {
-    Authorization: `Bearer ${token}`,
-  }
-}
-
-// 문서 등록
-export async function createDocument(document) {
-  const response = await fetch(API_BASE_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getAuthHeaders(),
-    },
-    body: JSON.stringify(document),
-  })
-
-  // [리뷰:중간] 401(토큰 만료/위조)도 일반 에러로만 처리됨. 401이면 logout() 후
-  // router.push({ name: 'login', query: { redirect: 현재경로 } }) 로 보내는 처리를 공통 client에 넣으면 모든 API에 한 번에 적용됨.
-  if (!response.ok) {
-    throw new Error(`문서 등록 실패: HTTP ${response.status}`)
-  }
-
-  return await response.json()
+// 문서 등록 (성공 시 201 + 저장된 문서)
+export function createDocument(document) {
+  return request('/documents', { method: 'POST', body: document })
 }
 
 // 문서 목록 조회
 // [리뷰:낮음] 자료가 많아지면 getDocuments({ page, size, q }) 형태로 서버 페이징·검색으로 확장 고려(지금 검색은 대시보드에서 클라이언트 필터링).
-export async function getDocuments() {
-  const response = await fetch(API_BASE_URL, {
-    method: 'GET',
-    headers: getAuthHeaders(),
-  })
-
-  if (!response.ok) {
-    throw new Error(`문서 조회 실패: HTTP ${response.status}`)
-  }
-
-  return await response.json()
+export function getDocuments() {
+  return request('/documents')
 }
 
-// 문서 상세 조회
-export async function getDocument(id) {
-  const response = await fetch(`${API_BASE_URL}/${id}`, {
-    method: 'GET',
-    headers: getAuthHeaders(),
-  })
-
-  if (!response.ok) {
-    if (response.status === 404) {
-      throw new Error('자료를 찾을 수 없습니다.')
-    }
-    throw new Error(`문서 상세 조회 실패: HTTP ${response.status}`)
-  }
-
-  return await response.json()
+// 문서 상세 조회 (없거나 남의 문서면 서버가 404 + "자료를 찾을 수 없습니다." 반환)
+export function getDocument(id) {
+  return request(`/documents/${id}`)
 }
 
 // 문서 수정
-export async function updateDocument(id, document) {
-  const response = await fetch(`${API_BASE_URL}/${id}`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getAuthHeaders(),
-    },
-    body: JSON.stringify(document),
-  })
-
-  if (!response.ok) {
-    if (response.status === 404) {
-      throw new Error('자료를 찾을 수 없습니다.')
-    }
-    throw new Error(`문서 수정 실패: HTTP ${response.status}`)
-  }
-
-  return await response.json()
+export function updateDocument(id, document) {
+  return request(`/documents/${id}`, { method: 'PUT', body: document })
 }
 
-// 문서 삭제
-export async function deleteDocument(id) {
-  const response = await fetch(`${API_BASE_URL}/${id}`, {
-    method: 'DELETE',
-    headers: getAuthHeaders(),
-  })
-
-  if (!response.ok) {
-    if (response.status === 404) {
-      throw new Error('자료를 찾을 수 없습니다.')
-    }
-    throw new Error(`문서 삭제 실패: HTTP ${response.status}`)
-  }
+// 문서 삭제 (성공 시 204, 본문 없음)
+export function deleteDocument(id) {
+  return request(`/documents/${id}`, { method: 'DELETE' })
 }
-

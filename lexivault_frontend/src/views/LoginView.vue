@@ -1,18 +1,31 @@
 <script setup>
 // [리뷰] redirect 쿼리를 '/'로 시작할 때만 허용한 처리 좋음(외부 URL로 보내는 오픈 리다이렉트 방지).
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { login } from '../api/auth'
-// [리뷰:낮음] vue-router import가 두 줄로 나뉨. import { useRoute, useRouter } from 'vue-router' 한 줄로 합치기.
-import { useRoute } from 'vue-router'
 
+// 현재 주소 정보 (쿼리 값을 읽기 위해 사용)
 const route = useRoute()
-
+// 화면 이동에 사용
 const router = useRouter()
 const email = ref('')
 const password = ref('')
 const errorMessage = ref('')
 const loading = ref(false)
+
+// 다른 화면에서 넘어온 이유에 따라 로그인 폼 위에 보여줄 안내 문구
+const noticeMessage = computed(() => {
+    // 토큰 만료로 튕겨 온 경우 (client.js나 라우터 가드가 expired=1을 붙여 보냄)
+    if (route.query.expired === '1') {
+        return '로그인이 만료되었습니다. 다시 로그인해 주세요.'
+    }
+    // 회원가입 직후 넘어온 경우 (SignupView가 registered=true를 붙여 보냄)
+    if (route.query.registered === 'true') {
+        return '회원가입이 완료되었습니다. 로그인해 주세요.'
+    }
+    // 그 외에는 안내 없음
+    return ''
+})
 
 async function handleLogin() {
     errorMessage.value = ''
@@ -27,8 +40,8 @@ async function handleLogin() {
         const redirect = route.query.redirect
 
         await router.push(
-            // [리뷰:낮음] '//'로 시작하는 값도 통과함. vue-router가 앱 내부 경로로 처리해서 실제 위험은 낮지만 !redirect.startsWith('//') 조건을 추가하면 더 확실함.
-            typeof redirect === 'string' && redirect.startsWith('/')
+            // 앱 내부 경로('/'로 시작, '//'는 제외)일 때만 그 주소로, 아니면 대시보드로 이동 (외부 사이트로 보내는 공격 방지)
+            typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
                 ? redirect
                 : '/',
         )
@@ -42,15 +55,15 @@ async function handleLogin() {
 
 <template>
     <main class="auth-page">
-        <!--
-          [리뷰:중간] 회원가입 후 /login?registered=true 로 이동하지만 이 화면에서 안내가 없음.
-          route.query.registered === 'true' 일 때 '회원가입이 완료되었습니다. 로그인해 주세요.' 문구를 보여주면 흐름이 자연스러움.
-          (SignupView의 successMessage는 곧바로 페이지를 이동해서 사실상 보이지 않음)
-        -->
         <form class="auth-card" @submit.prevent="handleLogin">
             <div class="brand-icon">L</div>
             <h1>LexiVault</h1>
             <p class="subtitle">나만의 지식 라이브러리에 로그인하세요.</p>
+
+            <!-- 회원가입 완료·로그인 만료 안내 (해당할 때만 표시) -->
+            <p v-if="noticeMessage" class="notice-message" role="status">
+                {{ noticeMessage }}
+            </p>
 
             <label for="email">이메일</label>
             <input id="email" v-model="email" type="email" autocomplete="email" placeholder="name@example.com"
@@ -156,6 +169,16 @@ button:disabled {
 
 .error-message {
     color: #d94343;
+    font-size: 12px;
+}
+
+/* 회원가입 완료·로그인 만료 안내 박스 */
+.notice-message {
+    margin: -12px 0 4px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    color: #4b3fb0;
+    background: #f1effd;
     font-size: 12px;
 }
 

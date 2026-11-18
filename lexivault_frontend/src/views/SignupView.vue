@@ -10,17 +10,18 @@ const name = ref('')
 const email = ref('')
 const password = ref('')
 const errorMessage = ref('')
-// [리뷰:낮음] 성공 직후 바로 /login으로 이동해서 successMessage는 거의 보이지 않음.
-// 이 상태와 템플릿의 success-message를 제거하고, LoginView에서 registered 쿼리로 안내하는 방식으로 정리 권장.
-const successMessage = ref('')
 const loading = ref(false)
 
 async function handleSignup() {
   errorMessage.value = ''
-  successMessage.value = ''
 
-  // [리뷰:낮음] 이름이 공백만('   ')이면 required는 통과하지만 trim 후 빈 값이 되어 서버 @NotBlank에서 실패함.
-  // if (!name.value.trim()) 검사도 추가 권장.
+  // 이름이 공백만 있으면 막기 (required 속성은 공백도 "입력됨"으로 보기 때문)
+  if (!name.value.trim()) {
+    errorMessage.value = '이름을 입력해 주세요.'
+    return
+  }
+
+  // 비밀번호 길이 확인 (서버 규칙과 동일)
   if (password.value.length < 8 || password.value.length > 72) {
     errorMessage.value = '비밀번호는 8~72자로 입력해 주세요.'
     return
@@ -29,15 +30,13 @@ async function handleSignup() {
   loading.value = true
 
   try {
-    const message = await signup({
+    await signup({
       name: name.value.trim(),
       email: email.value.trim(),
       password: password.value,
     })
 
-    successMessage.value = message || '회원가입이 완료되었습니다.'
-
-    // 회원가입 성공 후 로그인 화면으로 이동
+    // 회원가입 성공 후 로그인 화면으로 이동 (registered=true → 로그인 화면에서 완료 안내 표시)
     await router.push({
       path: '/login',
       query: { registered: 'true' },
@@ -93,10 +92,6 @@ async function handleSignup() {
 
       <p v-if="errorMessage" class="error-message" role="alert">
         {{ errorMessage }}
-      </p>
-
-      <p v-if="successMessage" class="success-message">
-        {{ successMessage }}
       </p>
 
       <button type="submit" :disabled="loading">
@@ -165,9 +160,8 @@ button {
   cursor: pointer;
 }
 button:disabled { opacity: .6; cursor: wait; }
-.error-message, .success-message { font-size: 12px; }
+.error-message { font-size: 12px; }
 .error-message { color: #d94343; }
-.success-message { color: #21875d; }
 .bottom-text { margin: 22px 0 0; text-align: center; color: #89869c; font-size: 12px; }
 a { color: #6d59d7; font-weight: 600; text-decoration: none; }
 </style>
