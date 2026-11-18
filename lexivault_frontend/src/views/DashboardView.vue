@@ -1,14 +1,21 @@
 <script setup>
-// [리뷰] 목록 조회 / 로딩 / 에러 / 빈 상태 분기가 잘 나뉘어 있음. 주요 이슈:
-//  ① <style>에 scoped가 없어 전역 스타일이 다른 화면으로 새어 나감
-//  ② 로그아웃 버튼·날짜 스타일이 모바일 미디어쿼리 안에만 있어 데스크톱에서 스타일이 안 먹음
-//  ③ 사이드바 메뉴(내 자료/즐겨찾기/태그)가 실제로는 화면을 바꾸지 않음
+// [리뷰] 목록 조회 / 로딩 / 에러 / 빈 상태 분기가 잘 나뉘어 있음. 남은 이슈:
+//  사이드바 메뉴(내 자료/즐겨찾기/태그)가 실제로는 화면을 바꾸지 않음
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getDocuments } from '../api/documents'
-import { logout } from '../api/auth'
+import { logout, getCurrentUser } from '../api/auth'
 
 const router = useRouter()
+
+// 로그인할 때 저장해 둔 사용자 정보 (이름·이메일), 없으면 null
+const currentUser = getCurrentUser()
+
+// 사이드바에 보여줄 이름 (정보가 없으면 기본 문구)
+const displayName = currentUser?.name || 'My Workspace'
+
+// 아바타 동그라미에 넣을 이름 첫 글자 (없으면 L)
+const userInitial = displayName.charAt(0).toUpperCase() || 'L'
 
 function openCreatePage() {
   router.push('/documents/new')
@@ -151,15 +158,15 @@ onMounted(() => {
           <strong>나만의 지식 공간</strong>
           <p>흩어진 정보를 한곳에 모으고 체계적으로 관리하세요.</p>
         </div>
-        <!--
-          [리뷰:낮음] 'My Workspace'가 하드코딩. auth.js의 getCurrentUser()로 로그인한 사용자 이름/이메일을 보여주면 완성도가 올라감
-          (아바타 'L'도 이름 첫 글자로).
-        -->
+        <!-- 로그인한 사용자 정보 + 로그아웃 (데스크톱용, 모바일에서는 상단바 버튼 사용) -->
         <div class="profile">
-          <div class="avatar">L</div>
-          <div>
-            <strong>My Workspace</strong>
-            <span>개인 지식 아카이브</span>
+          <!-- 이름 첫 글자를 넣은 아바타 -->
+          <div class="avatar">{{ userInitial }}</div>
+          <div class="profile-info">
+            <!-- 사용자 이름 -->
+            <strong>{{ displayName }}</strong>
+            <!-- 사용자 이메일 (없으면 기본 문구) -->
+            <span>{{ currentUser?.email || '개인 지식 아카이브' }}</span>
             <button class="logout-button" @click="handleLogout">
               로그아웃
             </button>
@@ -179,7 +186,12 @@ onMounted(() => {
         <div class="topbar-right">
           <span class="status-dot"></span>
           <span class="status-text">내 아카이브</span>
-          <div class="avatar small">L</div>
+          <!-- 상단바 아바타도 사용자 이름 첫 글자로 -->
+          <div class="avatar small">{{ userInitial }}</div>
+          <!-- 모바일 전용 로그아웃 버튼 (화면이 좁으면 사이드바 하단이 숨겨지기 때문) -->
+          <button class="logout-button topbar-logout" @click="handleLogout">
+            로그아웃
+          </button>
         </div>
       </header>
 
@@ -315,46 +327,9 @@ onMounted(() => {
   </div>
 </template>
 
-<style>
-/*
- * [리뷰:높음] <style>에 scoped가 없어서 :root, *, body, h1, button, kbd 등 아래 모든 규칙이 앱 전체에 적용됨.
- * 게다가 이 컴포넌트가 '한 번 로드된 뒤'부터 적용되므로, 로그인 화면에서 새로고침했을 때와
- * 대시보드를 거쳐 왔을 때 다른 화면의 h1/버튼 모양이 달라질 수 있음.
- * → 전역 규칙(:root, *, body, button/input, 폰트 @import)은 src/assets/main.css로 옮겨 main.js에서 import하고,
- *   이 블록은 <style scoped>로 변경 권장.
- */
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap');
-
-:root {
-  font-family: 'DM Sans', 'Noto Sans KR', sans-serif;
-  color: #25243a;
-  background: #f8f8fc;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  font-optical-sizing: auto;
-  font-size: 14px;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-}
-
-button,
-input {
-  font: inherit;
-}
-
-button {
-  cursor: pointer;
-}
+<style scoped>
+/* 대시보드 화면 전용 스타일 (scoped: 이 컴포넌트 안의 요소에만 적용되어 다른 화면에 영향을 주지 않음)
+   폰트, body 여백 같은 앱 전체 공통 스타일은 src/assets/main.css 로 옮김 */
 
 .app-shell {
   min-height: 100vh;
@@ -513,6 +488,48 @@ button {
   margin-top: 4px;
   color: #9693a8;
   font-size: 10px;
+}
+
+/* 이름·이메일·로그아웃 버튼을 담는 영역 (긴 이메일이 넘치지 않도록 남은 폭만 사용) */
+.profile-info {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 긴 이메일은 한 줄로 자르고 말줄임표(...) 표시 */
+.profile-info span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 로그아웃 버튼: 원래 모바일 미디어쿼리 안에만 있어서 데스크톱에서는 기본 버튼 모양으로 보였음 → 공통 스타일로 이동 */
+.logout-button {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid #e5e1ef;
+  border-radius: 10px;
+  background: transparent;
+  color: #6b647b;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+/* 로그아웃 버튼에 마우스를 올렸을 때 */
+.logout-button:hover {
+  background: #f3efff;
+  color: #6c4de6;
+}
+
+/* 상단바용 로그아웃 버튼: 기본은 숨기고, 모바일(700px 이하)에서만 보이게 함 */
+.topbar-logout {
+  display: none;
+  width: auto;
+  margin-top: 0;
+  padding: 6px 12px;
+  font-size: 12px;
 }
 
 .main-content {
@@ -872,6 +889,16 @@ kbd {
   border: 1px solid #ecebf3;
   border-radius: 10px;
   background: white;
+  /* 클릭 가능한 카드라는 표시 */
+  cursor: pointer;
+  /* 마우스를 올렸을 때 부드럽게 움직이도록 */
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+/* 카드에 마우스를 올리면 살짝 떠오르는 효과 */
+.document-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px #24223812;
 }
 
 .document-type {
@@ -883,11 +910,24 @@ kbd {
   font-size: 13px;
 }
 
-/* [리뷰:낮음] 본문이 길면 카드 높이가 계속 늘어남. 3줄 말줄임 권장: display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; */
+/* 카드 본문 미리보기: 길면 3줄까지만 보여주고 말줄임표(...) 처리 (카드 높이가 끝없이 늘어나는 것 방지) */
 .document-card p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   color: #89869c;
   font-size: 11px;
   line-height: 1.7;
+}
+
+/* 카드 하단 등록 날짜: 원래 모바일 미디어쿼리 안에만 있었음 → 공통 스타일로 이동 */
+.document-date {
+  display: block;
+  margin-top: 12px;
+  color: #aaa7b9;
+  font-size: 10px;
 }
 
 .page-footer {
@@ -994,47 +1034,10 @@ kbd {
     margin-top: 30px;
   }
 
-  /*
-   * [리뷰:높음] .document-date 와 .logout-button(+ :hover) 스타일이 @media (max-width: 700px) 안에 들어가 있음.
-   * 그래서 데스크톱에서는 로그아웃 버튼이 브라우저 기본 버튼 모양으로, 날짜도 스타일 없이 보임.
-   * 이 규칙들을 미디어쿼리 밖으로 옮길 것.
-   * 또 모바일에서는 .sidebar-bottom 이 display: none 이라 로그아웃 버튼 자체가 사라짐 → 모바일용 로그아웃 위치(예: topbar)도 필요.
-   */
-  .document-date {
-    display: block;
-    margin-top: 12px;
-    color: #aaa7b9;
-    font-size: 10px;
+  /* 모바일에서는 사이드바 하단(로그아웃 포함)이 숨겨지므로 상단바 로그아웃 버튼을 보여줌 */
+  .topbar-logout {
+    display: inline-block;
   }
-
-  .logout-button {
-    width: 100%;
-    margin-top: 12px;
-    padding: 10px 14px;
-    border: 1px solid #e5e1ef;
-    border-radius: 10px;
-    background: transparent;
-    color: #6b647b;
-    font-size: 13px;
-    cursor: pointer;
-    transition: background 0.2s, color 0.2s;
-  }
-
-  .logout-button:hover {
-    background: #f3efff;
-    color: #6c4de6;
-  }
-}
-
-/* [리뷰:낮음] .document-card 규칙이 위쪽과 여기 두 곳에 나뉘어 있음. 하나로 합치면 관리가 쉬움. */
-.document-card {
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.document-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px #24223812;
 }
 
 /* 자료 유형 필터 */

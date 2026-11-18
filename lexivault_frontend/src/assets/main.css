@@ -1,0 +1,43 @@
+/* 앱 전체에 공통으로 적용되는 기본 스타일 (main.js에서 한 번만 불러옴)
+   예전에는 DashboardView.vue 안에 있어서, 대시보드를 한 번 열어야만 적용되는 문제가 있었음 */
+
+/* 화면에서 사용하는 웹 폰트 불러오기 (영문 DM Sans, 한글 Noto Sans KR) */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap');
+
+/* 문서 전체의 기본 글꼴·글자색·배경색·글자 크기 */
+:root {
+  font-family: 'DM Sans', 'Noto Sans KR', sans-serif;
+  color: #25243a;
+  background: #f8f8fc;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-size: 14px;
+}
+
+/* 모든 요소의 크기 계산에 padding·border를 포함 (width: 100% 입력창이 넘치지 않도록) */
+* {
+  box-sizing: border-box;
+}
+
+/* 브라우저 기본 바깥 여백 제거, 최소 화면 크기 지정 */
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+/* 버튼·입력창도 페이지와 같은 글꼴을 쓰도록 (브라우저 기본 글꼴 대신) */
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+/* 버튼 위에 마우스를 올리면 손가락 모양 커서 */
+button {
+  cursor: pointer;
+}
