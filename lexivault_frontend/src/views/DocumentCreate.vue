@@ -1,108 +1,127 @@
 <script setup>
 // [리뷰] 클라이언트 검증(제목/본문/URL 형식)과 저장 중 버튼 비활성화가 잘 되어 있음.
-// 가장 큰 이슈는 화면에 있는 입력값 일부(유형 Markdown, 태그)가 실제로는 저장되지 않는다는 점.
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { createDocument } from '@/api/documents'
 
 const router = useRouter()
 
+// 태그 저장 기능 사용 여부: 백엔드 태그 기능이 완성되면 true로 바꿔 입력을 열어 줌
+// (지금 입력을 받으면 저장되지 않고 사라지기 때문에 막아 둠)
+const TAGS_ENABLED = false
+
 // [리뷰:낮음] 이 파일만 들여쓰기가 4칸(다른 파일은 2칸). .prettierrc가 있으니 npm run format 으로 통일 권장.
+// 입력 폼 값
 const form = ref({
+    // 자료 제목
     title: '',
+    // 자료 유형: TEXT(텍스트 메모) 또는 URL(웹 링크)
     type: 'TEXT',
+    // 웹 링크 주소 (URL 유형일 때만 사용)
+    sourceUrl: '',
+    // 본문 (텍스트 메모는 필수, 웹 링크는 메모로 선택 입력)
     content: '',
-    // [리뷰:높음] 태그를 입력받지만 payload에 포함되지 않고 백엔드에도 tags 필드가 없음 → 사용자는 저장된 줄 알지만 사라짐.
-    // 백엔드(Tag 엔티티 + 다대다)가 준비될 때까지 태그 입력 영역을 숨기거나 '준비 중'으로 표시 권장.
+    // 태그 목록 (태그 기능 완성 전까지는 저장되지 않음)
     tags: [],
 })
 
+// 태그 입력칸에 쓰고 있는 글자
 const tagInput = ref('')
+// 화면에 보여줄 에러 메시지
 const errorMessage = ref('')
+// 저장 요청 중인지 여부 (중복 클릭 방지)
 const isSaving = ref(false)
-const contentLabel = computed(() =>
-    form.value.type === 'URL' ? '웹 주소' : '본문',
-)
+
+// 웹 링크 유형인지 여부 (화면 구성과 검증 규칙을 바꿀 때 사용)
+const isLink = computed(() => form.value.type === 'URL')
+
+// 본문 칸 제목: 링크면 "메모 (선택)", 텍스트면 "본문"
+const contentLabel = computed(() => (isLink.value ? '메모 (선택)' : '본문'))
+
+// 본문 칸 안내 문구
 const contentPlaceholder = computed(() =>
-    form.value.type === 'URL'
-        ? 'https://example.com/article'
+    isLink.value
+        ? '이 링크를 저장하는 이유나 기억할 내용을 적어 두세요.'
         : '나중에 다시 참고할 내용을 기록해 보세요.',
 )
 
-// [리뷰:중간] 한글 입력 중 Enter를 누르면 IME 조합이 끝나기 전에 keydown이 발생해
-// 마지막 글자가 남거나 태그가 두 번 들어가는 문제가 흔함. 조합 중에는 무시하도록 처리 권장:
-//   function addTag(event) {
-//     if (event?.isComposing) return
-//     ...
-function addTag() {
+// 태그 추가 (Enter 키 또는 추가 버튼)
+function addTag(event) {
+    // 한글 입력 중(조합 중) Enter는 무시 → 마지막 글자가 남거나 태그가 두 번 들어가는 문제 방지
+    if (event?.isComposing) return
+
+    // 앞뒤 공백과 맨 앞 # 제거
     const tag = tagInput.value.trim().replace(/^#/, '')
 
+    // 빈 값이면 추가하지 않음
     if (!tag) return
 
+    // 같은 태그가 없을 때만 추가
     if (!form.value.tags.includes(tag)) {
         form.value.tags.push(tag)
     }
 
+    // 입력칸 비우기
     tagInput.value = ''
 }
 
+// 태그 삭제
 function removeTag(tag) {
     form.value.tags = form.value.tags.filter((item) => item !== tag)
 }
 
+// 취소하고 대시보드로 돌아가기
 function cancel() {
     router.push('/')
 }
 
-
+// 저장 버튼을 눌렀을 때
 async function submitForm() {
     errorMessage.value = ''
 
-    if (!form.value.title.trim()) {
+    // 앞뒤 공백을 제거한 입력값
+    const title = form.value.title.trim()
+    const sourceUrl = form.value.sourceUrl.trim()
+    const content = form.value.content.trim()
+
+    // 제목은 항상 필수
+    if (!title) {
         errorMessage.value = '자료 제목을 입력해 주세요.'
         return
     }
 
-    if (!form.value.content.trim()) {
-        errorMessage.value =
-            form.value.type === 'URL'
-                ? '웹 주소를 입력해 주세요.'
-                : '본문을 입력해 주세요.'
-        return
+    // 웹 링크 유형: 주소는 필수이고 http(s)://로 시작해야 함
+    if (isLink.value) {
+        if (!sourceUrl) {
+            errorMessage.value = '웹 주소를 입력해 주세요.'
+            return
+        }
+        if (!/^https?:\/\/.+/i.test(sourceUrl)) {
+            errorMessage.value = 'http:// 또는 https://로 시작하는 주소를 입력해 주세요.'
+            return
+        }
     }
 
-    const content = form.value.content.trim()
-
-    if (
-        form.value.type === 'URL' &&
-        !/^https?:\/\/.+/i.test(content)
-    ) {
-        errorMessage.value =
-            'http:// 또는 https://로 시작하는 주소를 입력해 주세요.'
+    // 텍스트 메모 유형: 본문이 필수
+    if (!isLink.value && !content) {
+        errorMessage.value = '본문을 입력해 주세요.'
         return
     }
 
     isSaving.value = true
 
     try {
-        // [리뷰:중간] 유형이 'MARKDOWN'이어도 일반 텍스트로 저장되고, 다시 불러올 때 유형 정보가 없음.
-        // 백엔드에 type 컬럼(enum)을 추가하거나, 지원 전까지 Markdown 옵션을 빼는 걸 권장.
-        // 또 URL 유형이면 메모(content)를 함께 남길 수 없는데, '링크 + 메모'를 같이 저장하는 경우가 많으니
-        // URL 입력칸을 본문과 별도로 두는 구조도 고려 (상세 화면 수정 폼은 이미 그렇게 되어 있음).
+        // 서버로 보낼 데이터 (링크 유형이면 주소 + 메모를 함께 저장)
         const payload = {
-            title: form.value.title.trim(),
-            content:
-                form.value.type === 'URL'
-                    ? null
-                    : content,
-            sourceUrl:
-                form.value.type === 'URL'
-                    ? content
-                    : null,
+            title,
+            content: content || null,
+            sourceUrl: isLink.value ? sourceUrl : null,
         }
 
+        // 저장 요청
         await createDocument(payload)
 
+        // 저장 후 대시보드로 이동
         router.push('/')
     } catch (error) {
         console.error('문서 등록 오류:', error)
@@ -114,7 +133,6 @@ async function submitForm() {
         isSaving.value = false
     }
 }
-
 </script>
 
 <template>
@@ -141,29 +159,41 @@ async function submitForm() {
 
                 <div class="form-section">
                     <label for="type">자료 유형 <span>*</span></label>
-                    <!-- [리뷰:낮음] Markdown 옵션은 아직 저장 시 구분되지 않음 (위 script 코멘트 참고) -->
                     <select id="type" v-model="form.type">
                         <option value="TEXT">텍스트 메모</option>
                         <option value="URL">웹 링크</option>
-                        <option value="MARKDOWN">Markdown</option>
+                        <!-- 아직 저장 형식이 구분되지 않아 선택할 수 없게 막아 둔 옵션 -->
+                        <option value="MARKDOWN" disabled>Markdown (준비 중)</option>
                     </select>
+                </div>
+
+                <!-- 웹 링크 유형일 때만 보이는 주소 입력칸 (DB 최대 길이 2048자) -->
+                <div v-if="isLink" class="form-section">
+                    <label for="sourceUrl">웹 주소 <span>*</span></label>
+                    <input id="sourceUrl" v-model="form.sourceUrl" type="url" maxlength="2048"
+                        placeholder="https://example.com/article" />
                 </div>
 
                 <div class="form-section">
                     <div class="label-row">
-                        <label for="content">{{ contentLabel }} <span>*</span></label>
-                        <!-- [리뷰:참고] URL 유형일 때 sourceUrl은 DB에서 2048자 제한. 유형별로 maxlength를 다르게 주면 서버 에러를 미리 막을 수 있음. -->
+                        <!-- 텍스트 메모면 필수(*) 표시, 링크면 선택 -->
+                        <label for="content">{{ contentLabel }} <span v-if="!isLink">*</span></label>
                         <span class="character-count">{{ form.content.length }}자</span>
                     </div>
                     <textarea id="content" v-model="form.content" rows="9" :placeholder="contentPlaceholder"></textarea>
                 </div>
 
                 <div class="form-section">
-                    <label for="tagInput">태그</label>
+                    <label for="tagInput">
+                        태그
+                        <!-- 기능 준비 중 표시 -->
+                        <em v-if="!TAGS_ENABLED" class="soon-badge">준비 중</em>
+                    </label>
                     <div class="tag-input-row">
+                        <!-- 태그 기능이 꺼져 있으면 입력과 버튼을 비활성화 -->
                         <input id="tagInput" v-model="tagInput" type="text" placeholder="태그 입력 후 Enter"
-                            @keydown.enter.prevent="addTag" />
-                        <button type="button" class="add-tag-button" @click="addTag">
+                            :disabled="!TAGS_ENABLED" @keydown.enter.prevent="addTag" />
+                        <button type="button" class="add-tag-button" :disabled="!TAGS_ENABLED" @click="addTag">
                             추가
                         </button>
                     </div>
@@ -173,7 +203,10 @@ async function submitForm() {
                             #{{ tag }} <span>×</span>
                         </button>
                     </div>
-                    <p class="field-hint">예: Spring Boot, 개발, 아이디어</p>
+                    <!-- 기능 상태에 따라 안내 문구 변경 -->
+                    <p class="field-hint">
+                        {{ TAGS_ENABLED ? '예: Spring Boot, 개발, 아이디어' : '태그 저장 기능은 곧 추가될 예정이에요.' }}
+                    </p>
                 </div>
 
                 <p v-if="errorMessage" class="error-message" role="alert">
@@ -434,5 +467,24 @@ h1 {
     h1 {
         font-size: 25px;
     }
+}
+
+/* "준비 중" 작은 배지 */
+.soon-badge {
+    margin-left: 6px;
+    padding: 2px 7px;
+    border-radius: 10px;
+    background: #f1effd;
+    color: #8a7fd0;
+    font-size: 10px;
+    font-style: normal;
+    font-weight: 500;
+}
+
+/* 비활성화된 입력칸·버튼은 흐리게 표시하고 클릭 불가 커서 */
+.tag-input-row input:disabled,
+.add-tag-button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
 }
 </style>
