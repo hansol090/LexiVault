@@ -69,10 +69,9 @@ public class DocumentService {
         return DocumentResponse.from(savedDocument);
     }
 
-    // 사용자별 문서 목록 조회
-    // [리뷰:낮음] 리포지토리를 OrderByCreatedAtDesc 로 바꾸면 여기도 함께 변경.
+    // 사용자별 문서 목록 조회 (최신순)
     public List<DocumentResponse> getAllDocuments(Long userId) {
-        return documentRepository.findAllByUser_Id(userId)
+        return documentRepository.findAllByUser_IdOrderByCreatedAtDesc(userId)
                 .stream()
                 .map(DocumentResponse::from)
                 .toList();

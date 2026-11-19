@@ -15,6 +15,13 @@ spring:
       ddl-auto: update
     # [리뷰:낮음] show-sql 대신 logging.level.org.hibernate.SQL: debug 를 쓰면 로거로 출력되고 프로필별로 끌 수 있음.
     show-sql: true
+    properties:
+      hibernate:
+        # 요청 하나마다 실행된 SQL 개수 등 통계를 콘솔에 출력 (N+1 문제를 숫자로 확인하기 위한 설정)
+        generate_statistics: true
+        # 지연 로딩할 연관 데이터를 최대 100개씩 IN 조건으로 묶어서 한 번에 조회 (N+1 문제 해결)
+        # 예) 문서 6개의 태그 연결을 6번이 아니라 "where document_id in (?,?,?,?,?,?)" 1번으로 조회
+        default_batch_fetch_size: 100
 # [리뷰:중간] spring.jpa.open-in-view 기본값(true)은 기동 시 경고가 뜨고 응답이 끝날 때까지 DB 커넥션을 잡고 있음.
 # REST API라면 꺼두는 걸 권장 (spring.jpa 아래에 open-in-view: false).
 #

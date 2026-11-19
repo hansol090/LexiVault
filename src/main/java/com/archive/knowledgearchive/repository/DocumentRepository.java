@@ -10,10 +10,9 @@ import java.util.Optional;
 public interface DocumentRepository
         extends JpaRepository<Document, Long> {
 
-    // [리뷰:중간] 정렬 조건이 없어 순서가 보장되지 않음. 대시보드가 '최근 자료'를 보여주므로
-    // findAllByUser_IdOrderByCreatedAtDesc(Long userId) 권장. 자료가 많아지면 Pageable 받아서 Page<Document>로 페이징.
-    // 특정 사용자의 문서 전체 조회
-    List<Document> findAllByUser_Id(Long userId);
+    // 특정 사용자의 문서 전체를 최신순(등록 시각 내림차순)으로 조회
+    // (각 문서의 태그는 지연 로딩되지만 default_batch_fetch_size 설정으로 IN 조건 한 번에 함께 조회됨)
+    List<Document> findAllByUser_IdOrderByCreatedAtDesc(Long userId);
 
     // 특정 사용자의 문서 한 건 조회
     Optional<Document> findByIdAndUser_Id(
