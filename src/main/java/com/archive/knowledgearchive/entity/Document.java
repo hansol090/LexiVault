@@ -4,6 +4,8 @@ package com.archive.knowledgearchive.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "documents")
@@ -34,6 +36,12 @@ public class Document {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     private User user;
+
+    // 이 문서에 붙은 태그 연결 목록 (주인은 DocumentTag.document, 이쪽은 조회용 반대편)
+    // cascade ALL: 문서를 저장·삭제하면 연결도 함께 저장·삭제
+    // orphanRemoval: 목록에서 빠진 연결은 DB에서도 삭제
+    @OneToMany(mappedBy = "document", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<DocumentTag> documentTags = new ArrayList<>();
 
     // JPA가 DB에서 조회한 데이터로 객체를 만들 때 사용하는 기본 생성자 (외부에서는 사용 불가)
     protected Document() {
@@ -73,6 +81,31 @@ public class Document {
         this.content = content;
         // 출처 URL 변경
         this.sourceUrl = sourceUrl;
+    }
+
+    // 문서의 태그를 새 목록으로 교체 (등록·수정 때 사용)
+    // 전부 지우고 다시 넣지 않고 "빠진 것만 삭제, 새것만 추가"하는 이유:
+    // Hibernate는 flush 때 INSERT를 DELETE보다 먼저 실행하므로, 같은 태그를 지웠다 다시 넣으면
+    // (document_id, tag_id) 유니크 제약에 걸릴 수 있기 때문
+    public void changeTags(List<Tag> tags) {
+        // 새 목록에 없는 기존 연결은 제거 (orphanRemoval로 DB에서도 삭제됨)
+        documentTags.removeIf(documentTag -> !tags.contains(documentTag.getTag()));
+
+        // 새 목록 중 아직 연결되지 않은 태그만 추가 (cascade로 DB에도 저장됨)
+        for (Tag tag : tags) {
+            boolean alreadyLinked = documentTags.stream()
+                    .anyMatch(documentTag -> documentTag.getTag() == tag);
+            if (!alreadyLinked) {
+                documentTags.add(new DocumentTag(this, tag));
+            }
+        }
+    }
+
+    // 이 문서에 붙은 태그 목록 (연결 엔티티에서 태그만 꺼내서 반환)
+    public List<Tag> getTags() {
+        return documentTags.stream()
+                .map(DocumentTag::getTag)
+                .toList();
     }
 
     public Long getId() {
