@@ -5,16 +5,23 @@ package com.archive.knowledgearchive.service;
 import com.archive.knowledgearchive.dto.DocumentRequest;
 import com.archive.knowledgearchive.dto.DocumentResponse;
 import com.archive.knowledgearchive.entity.Document;
+import com.archive.knowledgearchive.entity.Tag;
 import com.archive.knowledgearchive.entity.User;
 import com.archive.knowledgearchive.exception.CustomException;
 import com.archive.knowledgearchive.exception.ErrorCode;
 import com.archive.knowledgearchive.repository.DocumentRepository;
+import com.archive.knowledgearchive.repository.TagRepository;
 import com.archive.knowledgearchive.repository.UserRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -25,12 +32,17 @@ public class DocumentService {
     // 문서 작성자를 찾기 위한 리포지토리 (컨트롤러에서 이곳으로 옮겨 옴)
     private final UserRepository userRepository;
 
-    // 스프링이 두 리포지토리를 자동으로 넣어 주는 생성자 주입
+    // 태그를 찾고 새로 만들기 위한 리포지토리
+    private final TagRepository tagRepository;
+
+    // 스프링이 리포지토리들을 자동으로 넣어 주는 생성자 주입
     public DocumentService(
             DocumentRepository documentRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            TagRepository tagRepository) {
         this.documentRepository = documentRepository;
         this.userRepository = userRepository;
+        this.tagRepository = tagRepository;
     }
 
     // 문서 등록
@@ -46,6 +58,11 @@ public class DocumentService {
                 request.content(),
                 request.sourceUrl(),
                 user);
+
+        // 요청에 태그가 있으면 태그 엔티티로 바꿔서 문서에 연결 (저장할 때 연결도 함께 저장됨)
+        if (request.tags() != null) {
+            document.changeTags(resolveTags(user, request.tags()));
+        }
 
         // DB에 저장하고, 저장된 결과를 응답 DTO로 변환해 반환
         Document savedDocument = documentRepository.save(document);
@@ -79,6 +96,11 @@ public class DocumentService {
                 request.content(),
                 request.sourceUrl());
 
+        // 요청에 tags 필드가 있을 때만 태그 교체 (null이면 기존 태그 유지, []면 모두 제거)
+        if (request.tags() != null) {
+            document.changeTags(resolveTags(document.getUser(), request.tags()));
+        }
+
         // 변경 내용을 지금 바로 DB에 반영 → 이때 @PreUpdate가 실행되어 updatedAt이 새 시각으로 바뀜
         // (flush 없이 DTO를 만들면 응답에 '수정 전 시각'이 담기던 문제를 해결)
         documentRepository.flush();
@@ -104,5 +126,45 @@ public class DocumentService {
         // 두 조건이 모두 맞는 문서만 조회하고, 없으면 404(DOCUMENT_NOT_FOUND) 에러
         return documentRepository.findByIdAndUser_Id(id, userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.DOCUMENT_NOT_FOUND));
+    }
+
+    // 태그 이름 목록을 실제 Tag 엔티티 목록으로 바꾸는 메서드 (있는 태그는 재사용, 없는 태그는 새로 생성)
+    private List<Tag> resolveTags(User user, List<String> tagNames) {
+        // 비교용 이름 → 화면용 이름 (입력 순서 유지, 대소문자만 다른 중복은 처음 것만 남김)
+        Map<String, String> requested = new LinkedHashMap<>();
+        for (String raw : tagNames) {
+            // 앞뒤 공백과 맨 앞 # 제거 (예: " #Spring " → "Spring")
+            String name = raw.trim().replaceFirst("^#", "").trim();
+            // 정리하고 나니 비어 있으면 건너뜀 (예: "#" 하나만 입력한 경우)
+            if (name.isEmpty()) {
+                continue;
+            }
+            // 같은 태그(대소문자 무시)가 이미 있으면 처음 입력한 모양을 유지
+            requested.putIfAbsent(Tag.normalize(name), name);
+        }
+
+        // 남은 태그가 없으면 빈 목록
+        if (requested.isEmpty()) {
+            return List.of();
+        }
+
+        // 이미 있는 내 태그를 쿼리 한 번(IN 조건)으로 조회해서, 비교용 이름으로 찾을 수 있게 맵으로 변환
+        Map<String, Tag> existing = tagRepository
+                .findAllByUser_IdAndNormalizedNameIn(user.getId(), requested.keySet())
+                .stream()
+                .collect(Collectors.toMap(Tag::getNormalizedName, Function.identity()));
+
+        // 요청 순서대로 결과 목록 만들기
+        List<Tag> result = new ArrayList<>();
+        requested.forEach((normalizedName, name) -> {
+            // 이미 있는 태그면 그대로 재사용 (표시 이름도 기존 것 유지)
+            Tag tag = existing.get(normalizedName);
+            // 없으면 새 태그를 만들어 저장
+            if (tag == null) {
+                tag = tagRepository.save(new Tag(name, user));
+            }
+            result.add(tag);
+        });
+        return result;
     }
 }

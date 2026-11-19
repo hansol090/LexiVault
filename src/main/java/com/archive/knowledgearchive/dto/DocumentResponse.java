@@ -1,79 +1,41 @@
-// [리뷰:낮음] 엔티티 대신 응답 DTO를 내보내는 구조 좋음(LAZY user 직렬화 문제도 피함).
-// Java 17이니 다른 DTO처럼 record로 바꾸면 생성자/getter가 아래 몇 줄로 줄어듦:
-//   public record DocumentResponse(Long id, String title, String content, String sourceUrl,
-//                                  LocalDateTime createdAt, LocalDateTime updatedAt) {
-//       public static DocumentResponse from(Document d) {
-//           return new DocumentResponse(d.getId(), d.getTitle(), d.getContent(),
-//                   d.getSourceUrl(), d.getCreatedAt(), d.getUpdatedAt());
-//       }
-//   }
-// 추가로 type("TEXT"/"LINK") 필드를 내려주면 프론트 3곳에 흩어진 유형 판별 로직을 없앨 수 있음.
-
 package com.archive.knowledgearchive.dto;
 
-import java.time.LocalDateTime;
-
 import com.archive.knowledgearchive.entity.Document;
+import com.archive.knowledgearchive.entity.Tag;
 
-public class DocumentResponse {
+import java.time.LocalDateTime;
+import java.util.List;
 
-    private Long id;
-    private String title;
-    private String content;
-    private String sourceUrl;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
+// 문서 응답 DTO (엔티티를 그대로 내보내지 않고 필요한 값만 골라 담음)
+// record: 생성자·getter·equals를 자동으로 만들어 주는 Java 17 문법 (예전 클래스 버전보다 50줄가량 짧음)
+public record DocumentResponse(
+        // 문서 ID
+        Long id,
+        // 제목
+        String title,
+        // 본문
+        String content,
+        // 출처 URL (없으면 null)
+        String sourceUrl,
+        // 태그 이름 목록 (붙인 순서대로, 예: ["Spring", "JPA"])
+        List<String> tags,
+        // 등록 시각
+        LocalDateTime createdAt,
+        // 최종 수정 시각
+        LocalDateTime updatedAt) {
 
-    public DocumentResponse() {
-    }
-
-    public DocumentResponse(
-            Long id,
-            String title,
-            String content,
-            String sourceUrl,
-            LocalDateTime createdAt,
-            LocalDateTime updatedAt) {
-        this.id = id;
-        this.title = title;
-        this.content = content;
-        this.sourceUrl = sourceUrl;
-        this.createdAt = createdAt;
-        this.updatedAt = updatedAt;
-    }
-
+    // 엔티티 → 응답 DTO 변환
     public static DocumentResponse from(Document document) {
         return new DocumentResponse(
                 document.getId(),
                 document.getTitle(),
                 document.getContent(),
                 document.getSourceUrl(),
+                // 연결된 태그 엔티티에서 화면용 이름만 꺼냄
+                document.getTags().stream()
+                        .map(Tag::getName)
+                        .toList(),
                 document.getCreatedAt(),
-                document.getUpdatedAt()
-        );
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public String getTitle() {
-        return title;
-    }
-
-    public String getContent() {
-        return content;
-    }
-
-    public String getSourceUrl() {
-        return sourceUrl;
-    }
-
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
-
-    public LocalDateTime getUpdatedAt() {
-        return updatedAt;
+                document.getUpdatedAt());
     }
 }

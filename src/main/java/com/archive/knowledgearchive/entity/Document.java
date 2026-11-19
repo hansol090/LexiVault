@@ -40,7 +40,9 @@ public class Document {
     // 이 문서에 붙은 태그 연결 목록 (주인은 DocumentTag.document, 이쪽은 조회용 반대편)
     // cascade ALL: 문서를 저장·삭제하면 연결도 함께 저장·삭제
     // orphanRemoval: 목록에서 빠진 연결은 DB에서도 삭제
+    // @OrderBy: DB에서 불러올 때도 붙인 순서(id 오름차순)대로 정렬
     @OneToMany(mappedBy = "document", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id ASC")
     private List<DocumentTag> documentTags = new ArrayList<>();
 
     // JPA가 DB에서 조회한 데이터로 객체를 만들 때 사용하는 기본 생성자 (외부에서는 사용 불가)
