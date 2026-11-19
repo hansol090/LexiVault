@@ -44,12 +44,14 @@ public class DocumentController {
                 .body(savedDocument);
     }
 
-    // 로그인한 사용자의 문서 전체 조회
+    // 로그인한 사용자의 문서 전체 조회 (예: GET /api/documents?tag=Spring 이면 Spring 태그 문서만)
     @GetMapping
     public List<DocumentResponse> getAllDocuments(
-            @AuthenticationPrincipal Long userId) {
+            @AuthenticationPrincipal Long userId,
+            // 주소의 ?tag= 값 (없어도 되는 선택 값)
+            @RequestParam(value = "tag", required = false) String tag) {
 
-        return documentService.getAllDocuments(userId);
+        return documentService.getAllDocuments(userId, tag);
     }
 
     // 본인의 문서 상세 조회

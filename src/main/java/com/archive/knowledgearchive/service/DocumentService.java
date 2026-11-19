@@ -69,10 +69,16 @@ public class DocumentService {
         return DocumentResponse.from(savedDocument);
     }
 
-    // 사용자별 문서 목록 조회 (최신순)
-    public List<DocumentResponse> getAllDocuments(Long userId) {
-        return documentRepository.findAllByUser_IdOrderByCreatedAtDesc(userId)
-                .stream()
+    // 사용자별 문서 목록 조회 (최신순), tag가 있으면 그 태그가 붙은 문서만
+    public List<DocumentResponse> getAllDocuments(Long userId, String tag) {
+        // 태그 조건이 없으면 전체, 있으면 비교용 이름(맨 앞 # 제거 + 소문자)으로 바꿔 필터링
+        List<Document> documents = (tag == null || tag.isBlank())
+                ? documentRepository.findAllByUser_IdOrderByCreatedAtDesc(userId)
+                : documentRepository.findAllByUserIdAndTag(
+                        userId, Tag.normalize(tag.trim().replaceFirst("^#", "")));
+
+        // 응답 DTO로 변환 (각 문서의 태그는 batch fetch로 한 번에 조회됨)
+        return documents.stream()
                 .map(DocumentResponse::from)
                 .toList();
     }
