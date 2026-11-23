@@ -4,6 +4,7 @@ package com.archive.knowledgearchive.service;
 
 import com.archive.knowledgearchive.dto.DocumentRequest;
 import com.archive.knowledgearchive.dto.DocumentResponse;
+import com.archive.knowledgearchive.dto.PageResponse;
 import com.archive.knowledgearchive.entity.Document;
 import com.archive.knowledgearchive.entity.Tag;
 import com.archive.knowledgearchive.entity.User;
@@ -13,6 +14,8 @@ import com.archive.knowledgearchive.repository.DocumentRepository;
 import com.archive.knowledgearchive.repository.TagRepository;
 import com.archive.knowledgearchive.repository.UserRepository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -73,9 +76,14 @@ public class DocumentService {
     // 검색어 최대 길이 (너무 긴 검색어로 DB에 부담을 주지 않도록)
     private static final int MAX_KEYWORD_LENGTH = 100;
 
-    // 사용자별 문서 목록 조회 (최신순)
-    // tag가 있으면 그 태그가 붙은 문서만, q(검색어)가 있으면 제목·본문·URL·태그에 검색어가 포함된 문서만
-    public List<DocumentResponse> getAllDocuments(Long userId, String tag, String q) {
+    // 한 페이지 최대 크기 (size=100000 같은 요청으로 전체를 한 번에 가져가지 못하게)
+    private static final int MAX_PAGE_SIZE = 50;
+
+    // 사용자별 문서 목록을 한 페이지씩 조회 (최신순)
+    // tag: 그 태그가 붙은 문서만 / type: TEXT(본문 자료) 또는 LINK(링크 자료)만 / q: 검색어가 포함된 문서만
+    // page: 0부터 시작하는 페이지 번호, size: 한 페이지 개수
+    public PageResponse<DocumentResponse> getDocuments(
+            Long userId, String tag, String type, String q, int page, int size) {
         // 태그 조건: 비교용 이름(맨 앞 # 제거 + 소문자)으로 바꾸고, 없으면 ''
         String normalizedTag = (tag == null || tag.isBlank())
                 ? ""
@@ -90,13 +98,22 @@ public class DocumentService {
         // LIKE 패턴: 검색어 속 특수문자(\, %, _)를 일반 글자로 바꾸고 앞뒤에 % (= 어디에든 포함)
         String pattern = "%" + escapeLike(keyword) + "%";
 
-        // 태그 + 검색어 조건으로 한 번에 조회
-        List<Document> documents = documentRepository.search(userId, normalizedTag, keyword, pattern);
+        // 유형 조건: TEXT·LINK만 인정하고 그 외(없음·잘못된 값)는 '' (= 유형 조건 없음)
+        String normalizedType = (type == null) ? "" : type.trim().toUpperCase(Locale.ROOT);
+        if (!normalizedType.equals("TEXT") && !normalizedType.equals("LINK")) {
+            normalizedType = "";
+        }
+
+        // 페이지 번호는 0 이상, 크기는 1~50 사이로 보정 (잘못된 값이 와도 에러 대신 가까운 값 사용)
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+
+        // 조건 + 페이지 정보로 조회 (이번 페이지 데이터 + 전체 개수)
+        Page<Document> result = documentRepository.search(
+                userId, normalizedTag, normalizedType, keyword, pattern, PageRequest.of(safePage, safeSize));
 
         // 응답 DTO로 변환 (각 문서의 태그는 batch fetch로 한 번에 조회됨)
-        return documents.stream()
-                .map(DocumentResponse::from)
-                .toList();
+        return PageResponse.from(result, DocumentResponse::from);
     }
 
     // 문서 상세 조회

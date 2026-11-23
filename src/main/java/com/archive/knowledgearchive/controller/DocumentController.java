@@ -5,6 +5,7 @@ package com.archive.knowledgearchive.controller;
 
 import com.archive.knowledgearchive.dto.DocumentRequest;
 import com.archive.knowledgearchive.dto.DocumentResponse;
+import com.archive.knowledgearchive.dto.PageResponse;
 import com.archive.knowledgearchive.service.DocumentService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -15,8 +16,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 // Swagger UI에서 API를 묶어 보여줄 그룹 이름
 @Tag(name = "자료", description = "자료 등록·조회·검색·수정·삭제 (본인 자료만 접근 가능)")
@@ -50,14 +49,14 @@ public class DocumentController {
                 .body(savedDocument);
     }
 
-    // 로그인한 사용자의 문서 목록 조회
-    // 예) GET /api/documents                → 전체
-    //     GET /api/documents?tag=Spring     → Spring 태그 문서만
-    //     GET /api/documents?q=트랜잭션      → 검색어가 포함된 문서만
-    //     GET /api/documents?tag=Spring&q=트랜잭션 → 두 조건 모두
-    @Operation(summary = "자료 목록 조회·검색", description = "최신순으로 반환합니다. tag와 q를 함께 쓰면 두 조건을 모두 만족하는 자료만 반환합니다.")
+    // 로그인한 사용자의 문서 목록을 페이지 단위로 조회
+    // 예) GET /api/documents                      → 전체 첫 페이지(20개)
+    //     GET /api/documents?tag=Spring           → Spring 태그 문서만
+    //     GET /api/documents?type=LINK            → 링크 자료만
+    //     GET /api/documents?q=트랜잭션&page=1     → 검색 결과의 두 번째 페이지
+    @Operation(summary = "자료 목록 조회·검색 (페이징)", description = "최신순으로 한 페이지씩 반환합니다. tag·type·q를 함께 쓰면 모든 조건을 만족하는 자료만 반환합니다.")
     @GetMapping
-    public List<DocumentResponse> getAllDocuments(
+    public PageResponse<DocumentResponse> getDocuments(
             // @Parameter(hidden = true): 토큰에서 꺼내는 값이라 Swagger 입력칸에 보이지 않게 숨김
             @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
             // 주소의 ?tag= 값 (없어도 되는 선택 값)
@@ -65,9 +64,18 @@ public class DocumentController {
             @RequestParam(value = "tag", required = false) String tag,
             // 주소의 ?q= 검색어 (없어도 되는 선택 값)
             @Parameter(description = "검색어 (제목·본문·URL·태그 이름에서 검색)")
-            @RequestParam(value = "q", required = false) String q) {
+            @RequestParam(value = "q", required = false) String q,
+            // 주소의 ?type= 값: TEXT(본문 자료) 또는 LINK(링크 자료), 없으면 전체
+            @Parameter(description = "자료 유형: TEXT 또는 LINK")
+            @RequestParam(value = "type", required = false) String type,
+            // 주소의 ?page= 값 (0부터 시작, 없으면 첫 페이지)
+            @Parameter(description = "페이지 번호 (0부터 시작)")
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            // 주소의 ?size= 값 (한 페이지 개수, 없으면 20, 최대 50)
+            @Parameter(description = "한 페이지 개수 (최대 50)")
+            @RequestParam(value = "size", defaultValue = "20") int size) {
 
-        return documentService.getAllDocuments(userId, tag, q);
+        return documentService.getDocuments(userId, tag, type, q, page, size);
     }
 
     // 본인의 문서 상세 조회

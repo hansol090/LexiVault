@@ -236,4 +236,21 @@ class DocumentApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
     }
+
+    @Test
+    @DisplayName("목록은 페이지 형식(content, totalElements, hasNext)으로 응답한다")
+    void listIsPaged() throws Exception {
+        // given: 자료 3개
+        for (int i = 1; i <= 3; i++) {
+            createDocumentAs(ownerToken, "{\"title\": \"자료" + i + "\", \"content\": \"본문\"}");
+        }
+
+        // when & then: 2개씩 첫 페이지
+        mockMvc.perform(get("/api/documents").param("size", "2").header("Authorization", bearer(ownerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.hasNext").value(true));
+    }
 }

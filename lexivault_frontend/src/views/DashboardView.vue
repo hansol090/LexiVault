@@ -29,10 +29,27 @@ const searchInput = ref(searchKeyword.value)
 // 입력이 멈출 때까지 기다리기 위한 타이머 (디바운스)
 let searchTimer = null
 
-const selectedType = ref('ALL')
+// 지금 선택된 자료 유형: 주소의 ?type= 값(TEXT·LINK), 없으면 전체(ALL)
+const selectedType = computed(() =>
+  route.query.type === 'TEXT' || route.query.type === 'LINK' ? route.query.type : 'ALL',
+)
+// 지금까지 불러온 자료 목록 ("더 보기"를 누르면 뒤에 이어 붙음)
 const documents = ref([])
 const isLoading = ref(false)
 const errorMessage = ref('')
+
+// 한 번에 불러올 자료 개수
+const PAGE_SIZE = 20
+// 마지막으로 불러온 페이지 번호 (0부터)
+const currentPage = ref(0)
+// 조건에 맞는 전체 자료 수 (서버가 알려 줌)
+const totalElements = ref(0)
+// 다음 페이지가 있는지 ("더 보기" 버튼 표시 여부)
+const hasNext = ref(false)
+// "더 보기" 요청 중인지 (버튼 중복 클릭 방지)
+const isLoadingMore = ref(false)
+// 요청 번호: 필터를 빠르게 바꿀 때 늦게 도착한 이전 요청의 결과가 화면을 덮어쓰지 않도록 최신 요청만 반영
+let requestSeq = 0
 
 // 사이드바에 보여줄 내 태그 목록 (이름 + 자료 수)
 const tags = ref([])
@@ -54,9 +71,9 @@ const documentTypes = [
 // 지금 화면에 불러온 문서 기준 통계
 const stats = computed(() => [
   {
-    // 태그를 골랐으면 "이 태그의 자료", 아니면 "전체 자료"
-    label: selectedTag.value ? '이 태그의 자료' : '전체 자료',
-    value: documents.value.length,
+    // 조건(태그·검색·유형)이 있으면 "조건에 맞는 자료", 아니면 "전체 자료" — 개수는 서버가 알려 준 전체 수
+    label: isFiltered.value ? '조건에 맞는 자료' : '전체 자료',
+    value: totalElements.value,
     icon: '▤',
     color: 'purple',
   },
@@ -68,33 +85,88 @@ const stats = computed(() => [
     color: 'yellow',
   },
   {
-    label: '저장한 링크',
-    value: documents.value.filter((doc) => doc.sourceUrl).length,
+    // 페이징 이후에는 화면에 일부만 있어서 "링크 수"를 정확히 셀 수 없으므로, 지금 화면에 불러온 개수를 표시
+    label: '화면에 불러온 자료',
+    value: documents.value.length,
     icon: '↗',
     color: 'blue',
   },
 ])
 
-// 백엔드에서 로그인한 사용자의 문서 목록 조회 (태그를 골랐으면 그 태그 자료만)
+// 지금 조건(태그·검색어·유형)으로 page번째 페이지를 서버에서 가져오는 함수
+function fetchPage(page) {
+  return getDocuments({
+    tag: selectedTag.value,
+    q: searchKeyword.value,
+    // 전체(ALL)면 유형 조건을 보내지 않음
+    type: selectedType.value === 'ALL' ? undefined : selectedType.value,
+    page,
+    size: PAGE_SIZE,
+  })
+}
+
+// 서버 응답(페이지)의 정보를 화면 상태에 반영
+function applyPageInfo(data) {
+  currentPage.value = data.page
+  totalElements.value = data.totalElements
+  hasNext.value = data.hasNext
+}
+
+// 조건이 바뀌었을 때: 목록을 비우고 첫 페이지부터 다시 불러옴
 async function loadDocuments() {
+  // 이번 요청 번호 (이후 더 새로운 요청이 시작되면 이 결과는 버림)
+  const seq = ++requestSeq
   isLoading.value = true
   errorMessage.value = ''
 
   try {
-    // 선택된 태그와 검색어를 조건으로 넘김 (없으면 전체)
-    const data = await getDocuments({ tag: selectedTag.value, q: searchKeyword.value })
+    // 첫 페이지 조회
+    const data = await fetchPage(0)
 
-    if (!Array.isArray(data)) {
+    // 그 사이에 다른 조건으로 새 요청이 시작됐다면 이 결과는 무시
+    if (seq !== requestSeq) return
+
+    if (!Array.isArray(data?.content)) {
       throw new Error('문서 목록 응답 형식이 올바르지 않습니다.')
     }
 
-    documents.value = data
+    // 목록을 첫 페이지 내용으로 교체하고 페이지 정보 저장
+    documents.value = data.content
+    applyPageInfo(data)
   } catch (error) {
+    if (seq !== requestSeq) return
     // 401(만료·로그인 필요)은 client.js가 로그인 화면으로 보내 주고, 그 외 에러만 화면에 표시
     errorMessage.value =
       error.message || '문서 목록을 불러오지 못했습니다.'
   } finally {
-    isLoading.value = false
+    // 최신 요청일 때만 로딩 표시를 끔
+    if (seq === requestSeq) isLoading.value = false
+  }
+}
+
+// "더 보기" 버튼: 다음 페이지를 불러와 기존 목록 뒤에 이어 붙임
+async function loadMore() {
+  // 이미 요청 중이거나 다음 페이지가 없으면 무시
+  if (isLoadingMore.value || !hasNext.value) return
+
+  const seq = requestSeq
+  isLoadingMore.value = true
+
+  try {
+    const data = await fetchPage(currentPage.value + 1)
+
+    // 기다리는 동안 조건이 바뀌었으면(새 목록을 불러왔으면) 이 결과는 버림
+    if (seq !== requestSeq) return
+
+    // 그 사이 새 자료가 등록되어 한 칸씩 밀리면 같은 자료가 다시 올 수 있으므로, 이미 있는 id는 빼고 붙임
+    const existingIds = new Set(documents.value.map((doc) => doc.id))
+    documents.value = [...documents.value, ...data.content.filter((doc) => !existingIds.has(doc.id))]
+    applyPageInfo(data)
+  } catch (error) {
+    // 더 보기 실패는 목록을 지우지 않고 안내만 띄움
+    errorMessage.value = error.message || '자료를 더 불러오지 못했습니다.'
+  } finally {
+    isLoadingMore.value = false
   }
 }
 
@@ -123,15 +195,10 @@ function showAll() {
   router.push({ name: 'dashboard' })
 }
 
-// [리뷰:낮음] 자료 유형 판별(sourceUrl 유무)이 여기, 아래 템플릿, DocumentDetail 세 곳에 반복됨.
-// getDocumentType(doc) 유틸로 빼거나 백엔드 DocumentResponse에 type 필드를 추가하면 한 곳에서 관리 가능.
-// 검색어·태그는 서버가 이미 걸러 주므로, 화면에서는 자료 유형(텍스트/링크)만 한 번 더 거름
-const filteredDocuments = computed(() =>
-  documents.value.filter((doc) => {
-    const type = doc.sourceUrl ? 'LINK' : 'TEXT'
-    return selectedType.value === 'ALL' || type === selectedType.value
-  }),
-)
+// 자료 유형 선택: 주소의 ?type= 만 바꿈 (전체면 제거) → 아래 watch가 목록을 다시 불러옴
+function selectType(value) {
+  router.push({ name: 'dashboard', query: { ...route.query, type: value === 'ALL' ? undefined : value } })
+}
 
 // 필터(검색어·유형) 때문에 비어 보이는 건지, 정말 자료가 하나도 없는 건지 구분
 const isFiltered = computed(() =>
@@ -169,8 +236,8 @@ watch(searchKeyword, (value) => {
   }
 })
 
-// 주소의 ?tag= 또는 ?q= 가 바뀌면(태그 클릭, 검색, 뒤로 가기 등) 목록을 다시 불러옴
-watch([selectedTag, searchKeyword], () => {
+// 주소의 ?tag= / ?q= / ?type= 가 바뀌면(태그 클릭, 검색, 유형 선택, 뒤로 가기 등) 첫 페이지부터 다시 불러옴
+watch([selectedTag, searchKeyword, selectedType], () => {
   loadDocuments()
 })
 
@@ -290,7 +357,7 @@ onMounted(() => {
 
         <div class="type-filters">
           <button v-for="item in documentTypes" :key="item.value" :class="{ active: selectedType === item.value }"
-            @click="selectedType = item.value">
+            @click="selectType(item.value)">
             {{ item.label }}
           </button>
         </div>
@@ -336,7 +403,7 @@ onMounted(() => {
           </div>
 
           <!-- 문서가 없거나 필터 결과가 없는 경우 (isFiltered로 두 상황의 문구를 구분) -->
-          <div v-else-if="filteredDocuments.length === 0" class="empty-state">
+          <div v-else-if="documents.length === 0" class="empty-state">
             <div class="empty-illustration">
               <div class="paper paper-back"></div>
               <div class="paper paper-front">
@@ -366,9 +433,10 @@ onMounted(() => {
           </div>
 
           <!-- 실제 DB 문서 목록 -->
-          <div v-else class="document-grid">
+          <template v-else>
+          <div class="document-grid">
             <!-- tabindex + Enter: 마우스 없이 키보드(Tab → Enter)로도 상세 화면에 들어갈 수 있게 함 -->
-            <article v-for="doc in filteredDocuments" :key="doc.id" class="document-card" tabindex="0"
+            <article v-for="doc in documents" :key="doc.id" class="document-card" tabindex="0"
               @click="openDocument(doc.id)" @keydown.enter="openDocument(doc.id)">
               <span class="document-type">
                 {{ doc.sourceUrl ? '링크 자료' : '텍스트 자료' }}
@@ -391,6 +459,14 @@ onMounted(() => {
               </small>
             </article>
           </div>
+
+          <!-- 다음 페이지가 있으면 "더 보기" 버튼 (불러온 개수 / 전체 개수 표시) -->
+          <div v-if="hasNext" class="load-more">
+            <button type="button" class="secondary-button" :disabled="isLoadingMore" @click="loadMore">
+              {{ isLoadingMore ? '불러오는 중...' : `더 보기 (${documents.length} / ${totalElements})` }}
+            </button>
+          </div>
+          </template>
 
         </section>
 
@@ -1031,6 +1107,19 @@ kbd {
 
 .secondary-button:hover {
   background: #f0ecff;
+}
+
+/* "더 보기" 버튼 영역 (목록 아래 가운데) */
+.load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 22px;
+}
+
+/* 요청 중에는 흐리게 */
+.load-more .secondary-button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .document-grid {

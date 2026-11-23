@@ -2,6 +2,7 @@ package com.archive.knowledgearchive.service;
 
 import com.archive.knowledgearchive.dto.DocumentRequest;
 import com.archive.knowledgearchive.dto.DocumentResponse;
+import com.archive.knowledgearchive.dto.PageResponse;
 import com.archive.knowledgearchive.entity.User;
 import com.archive.knowledgearchive.exception.CustomException;
 import com.archive.knowledgearchive.exception.ErrorCode;
@@ -63,6 +64,11 @@ class DocumentServiceTest {
     // 요청 DTO를 짧게 만들기 위한 도우미 메서드
     private DocumentRequest request(String title, String content, String sourceUrl, List<String> tags) {
         return new DocumentRequest(title, content, sourceUrl, tags);
+    }
+
+    // owner의 자료 목록 첫 페이지(20개)에서 내용만 꺼내는 도우미 메서드 (태그·검색 테스트용)
+    private List<DocumentResponse> list(String tag, String q) {
+        return documentService.getDocuments(owner.getId(), tag, null, q, 0, 20).content();
     }
 
     // 영속성 컨텍스트를 DB에 반영하고 비워서, 이후 조회가 실제 DB 데이터를 읽게 만드는 메서드
@@ -185,7 +191,7 @@ class DocumentServiceTest {
         documentService.createDocument(other.getId(), request("C", "본문", null, List.of("Spring")));
 
         // when: "#spring"으로 필터
-        List<DocumentResponse> result = documentService.getAllDocuments(owner.getId(), "#spring", null);
+        List<DocumentResponse> result = list("#spring", null);
 
         // then: 내 Spring 자료 A만
         assertThat(result).extracting(DocumentResponse::title).containsExactly("A");
@@ -201,13 +207,13 @@ class DocumentServiceTest {
         documentService.createDocument(owner.getId(), request("배포", "본문", null, List.of("Docker")));
 
         // when & then: 각 검색어가 해당 자료만 찾는지 확인
-        assertThat(documentService.getAllDocuments(owner.getId(), null, "jpa"))
+        assertThat(list(null, "jpa"))
                 .extracting(DocumentResponse::title).containsExactly("JPA 정리");
-        assertThat(documentService.getAllDocuments(owner.getId(), null, "트랜잭션"))
+        assertThat(list(null, "트랜잭션"))
                 .extracting(DocumentResponse::title).containsExactly("메모");
-        assertThat(documentService.getAllDocuments(owner.getId(), null, "SPRING.IO"))
+        assertThat(list(null, "SPRING.IO"))
                 .extracting(DocumentResponse::title).containsExactly("링크");
-        assertThat(documentService.getAllDocuments(owner.getId(), null, "docker"))
+        assertThat(list(null, "docker"))
                 .extracting(DocumentResponse::title).containsExactly("배포");
     }
 
@@ -219,9 +225,63 @@ class DocumentServiceTest {
         documentService.createDocument(owner.getId(), request("1000번 연습", "본문", null, null));
 
         // when: "100%" 검색 (이스케이프가 없으면 패턴이 %100%% → "100으로 시작하는 모든 것")
-        List<DocumentResponse> result = documentService.getAllDocuments(owner.getId(), null, "100%");
+        List<DocumentResponse> result = list(null, "100%");
 
         // then: 진짜 "100%"가 들어간 자료만
         assertThat(result).extracting(DocumentResponse::title).containsExactly("100% 이해하기");
+    }
+
+    @Test
+    @DisplayName("유형 필터: LINK는 출처 URL이 있는 자료만, TEXT는 없는 자료만")
+    void filterByType() {
+        // given: 텍스트 자료 1개, 링크 자료 1개
+        documentService.createDocument(owner.getId(), request("메모", "본문", null, null));
+        documentService.createDocument(owner.getId(), request("링크", null, "https://spring.io", null));
+
+        // when & then: 소문자로 보내도 인식
+        assertThat(documentService.getDocuments(owner.getId(), null, "link", null, 0, 20).content())
+                .extracting(DocumentResponse::title).containsExactly("링크");
+        assertThat(documentService.getDocuments(owner.getId(), null, "TEXT", null, 0, 20).content())
+                .extracting(DocumentResponse::title).containsExactly("메모");
+        // 잘못된 유형은 조건 없음으로 처리 → 전체
+        assertThat(documentService.getDocuments(owner.getId(), null, "VIDEO", null, 0, 20).content()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("페이징: 5개를 2개씩 나누면 3페이지이고, 마지막 페이지에서는 다음 페이지가 없다")
+    void paging() {
+        // given: 자료 5개
+        for (int i = 1; i <= 5; i++) {
+            documentService.createDocument(owner.getId(), request("자료" + i, "본문", null, null));
+        }
+
+        // when: 2개씩 첫 페이지와 마지막(세 번째) 페이지 조회
+        PageResponse<DocumentResponse> first = documentService.getDocuments(owner.getId(), null, null, null, 0, 2);
+        PageResponse<DocumentResponse> last = documentService.getDocuments(owner.getId(), null, null, null, 2, 2);
+
+        // then: 첫 페이지는 2개 + 다음 있음, 마지막 페이지는 1개 + 다음 없음, 전체 개수·페이지 수 정확
+        assertThat(first.content()).hasSize(2);
+        assertThat(first.totalElements()).isEqualTo(5);
+        assertThat(first.totalPages()).isEqualTo(3);
+        assertThat(first.hasNext()).isTrue();
+        assertThat(last.content()).hasSize(1);
+        assertThat(last.hasNext()).isFalse();
+
+        // 첫 페이지와 마지막 페이지에 같은 자료가 겹치지 않음 (정렬 기준에 id를 넣어 순서가 고정됨)
+        assertThat(first.content()).extracting(DocumentResponse::id)
+                .doesNotContainAnyElementsOf(last.content().stream().map(DocumentResponse::id).toList());
+    }
+
+    @Test
+    @DisplayName("페이지 크기가 너무 크거나 0 이하면 1~50 사이로 보정한다")
+    void pageSizeIsClamped() {
+        // when: size 1000, size 0으로 요청
+        PageResponse<DocumentResponse> tooBig = documentService.getDocuments(owner.getId(), null, null, null, 0, 1000);
+        PageResponse<DocumentResponse> zero = documentService.getDocuments(owner.getId(), null, null, null, -1, 0);
+
+        // then: 최대 50, 최소 1, 음수 페이지는 0
+        assertThat(tooBig.size()).isEqualTo(50);
+        assertThat(zero.size()).isEqualTo(1);
+        assertThat(zero.page()).isZero();
     }
 }

@@ -7,9 +7,11 @@ export function createDocument(document) {
   return request('/documents', { method: 'POST', body: document })
 }
 
-// 문서 목록 조회 (tag: 그 태그가 붙은 문서만, q: 검색어가 포함된 문서만)
-// 예) getDocuments({ tag: 'Spring', q: '트랜잭션' }) → GET /api/documents?tag=Spring&q=트랜잭션
-export function getDocuments({ tag, q } = {}) {
+// 문서 목록을 한 페이지씩 조회
+// tag: 그 태그가 붙은 문서만, q: 검색어가 포함된 문서만, type: 'TEXT' 또는 'LINK', page: 0부터 시작, size: 한 페이지 개수
+// 예) getDocuments({ tag: 'Spring', page: 1 }) → GET /api/documents?tag=Spring&page=1&size=20
+// 응답: { content: [...], page, size, totalElements, totalPages, hasNext }
+export function getDocuments({ tag, q, type, page = 0, size = 20 } = {}) {
   // 주소 뒤에 붙일 ?key=value 를 만드는 브라우저 기본 도구 (한글·특수문자를 자동으로 인코딩)
   const params = new URLSearchParams()
 
@@ -22,6 +24,15 @@ export function getDocuments({ tag, q } = {}) {
   if (q) {
     params.set('q', q)
   }
+
+  // 자료 유형이 있을 때만 추가 (전체면 생략)
+  if (type) {
+    params.set('type', type)
+  }
+
+  // 페이지 번호와 크기는 항상 보냄
+  params.set('page', String(page))
+  params.set('size', String(size))
 
   // 조건이 있으면 "?tag=..."를 붙이고, 없으면 그냥 /documents
   const query = params.toString()
