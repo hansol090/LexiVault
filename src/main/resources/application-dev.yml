@@ -1,0 +1,16 @@
+# 개발용 설정 (내 컴퓨터에서 실행할 때, 프로필을 지정하지 않으면 자동 적용)
+
+spring:
+  jpa:
+    hibernate:
+      # 엔티티를 바꾸면 테이블도 자동으로 맞춰 줌 (개발 편의용, 운영에서는 사용하지 않음)
+      ddl-auto: update
+    properties:
+      hibernate:
+        # 요청마다 실행된 SQL 개수 등 통계 출력 (N+1 확인용)
+        generate_statistics: true
+
+logging:
+  level:
+    # 실행되는 SQL을 로그로 출력 (show-sql 대신 로거를 써서 프로필별로 켜고 끌 수 있게)
+    org.hibernate.SQL: debug

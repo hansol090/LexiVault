@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.config.Customizer;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -31,13 +32,17 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
     
+    // API를 호출할 수 있는 프론트 주소 목록 (application.yml의 cors.allowed-origins, 쉼표로 여러 개 가능)
+    // 개발: http://localhost:5173 / 운영: 환경변수 CORS_ALLOWED_ORIGINS로 배포 주소 지정
+    @Value("${cors.allowed-origins}")
+    private List<String> allowedOrigins;
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        // [리뷰:낮음] 허용 Origin이 하드코딩. 배포 도메인이 생기면 yml(cors.allowed-origins)로 빼서 주입 권장. (vite.config.js에 proxy를 쓰면 개발 중에는 CORS 자체가 필요 없어짐)
-        configuration.setAllowedOrigins(
-                List.of("http://localhost:5173"));
+        // 허용할 프론트 주소 (코드에 고정하지 않고 설정에서 읽음)
+        configuration.setAllowedOrigins(allowedOrigins);
 
         configuration.setAllowedMethods(
                 List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
@@ -45,8 +50,8 @@ public class SecurityConfig {
         configuration.setAllowedHeaders(
                 List.of("*"));
 
-        // [리뷰:낮음] 토큰을 쿠키가 아니라 Authorization 헤더로 보내므로 allowCredentials(true)는 필요 없음. 쿠키를 쓰지 않는다면 false가 더 안전한 기본값.
-        configuration.setAllowCredentials(true);
+        // 쿠키를 함께 보내는 요청은 허용하지 않음 (토큰은 쿠키가 아니라 Authorization 헤더로 보내므로 필요 없음)
+        configuration.setAllowCredentials(false);
 
         UrlBasedCorsConfigurationSource source =
                 new UrlBasedCorsConfigurationSource();

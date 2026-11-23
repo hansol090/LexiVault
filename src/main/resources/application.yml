@@ -1,31 +1,35 @@
-# [리뷰] DB 계정을 환경변수로 뺀 점 좋음. 운영/개발 분리와 JWT 설정 위치만 정리하면 됨.
+# 모든 환경(개발·운영)에 공통으로 적용되는 설정
+# 환경마다 달라지는 값은 ${환경변수:기본값} 형태로 받아서, 코드나 이 파일을 고치지 않고 바꿀 수 있게 한다
+# 필요한 환경변수: DB_USERNAME, DB_PASSWORD, JWT_SECRET (필수) / DB_URL, CORS_ALLOWED_ORIGINS, JWT_EXPIRATION_MS (선택)
+
 spring:
+  profiles:
+    # 아무 프로필도 지정하지 않고 실행하면 dev(개발) 설정을 사용 (운영 서버에서는 SPRING_PROFILES_ACTIVE=prod)
+    default: dev
+
   datasource:
-    # [리뷰:낮음] url도 ${DB_URL:jdbc:postgresql://localhost:5432/knowledge_archive} 처럼 기본값 있는 환경변수로 빼면 배포 시 yml 수정이 필요 없음.
-    url: jdbc:postgresql://localhost:5432/knowledge_archive
+    # DB 주소 (환경변수 DB_URL이 없으면 내 컴퓨터의 PostgreSQL)
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/knowledge_archive}
+    # DB 계정 (기본값 없음: 반드시 환경변수로 넣어야 함)
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   jpa:
-    hibernate:
-      # [리뷰:중간] ddl-auto: update 는 개발용. 배포 전에는 validate + Flyway(또는 Liquibase)로 스키마 이력을 관리 권장.
-      # application-dev.yml / application-prod.yml 로 프로필을 나누면 깔끔함.
-      # 참고: update는 기존 컬럼의 NOT NULL 같은 제약 변경은 반영하지 않음.
-      ddl-auto: update
-    # [리뷰:낮음] show-sql 대신 logging.level.org.hibernate.SQL: debug 를 쓰면 로거로 출력되고 프로필별로 끌 수 있음.
-    show-sql: true
+    # 요청이 끝날 때까지 DB 연결을 붙잡지 않도록 끔 (지연 로딩은 서비스의 트랜잭션 안에서만 사용)
+    open-in-view: false
     properties:
       hibernate:
-        # 요청 하나마다 실행된 SQL 개수 등 통계를 콘솔에 출력 (N+1 문제를 숫자로 확인하기 위한 설정)
-        generate_statistics: true
         # 지연 로딩할 연관 데이터를 최대 100개씩 IN 조건으로 묶어서 한 번에 조회 (N+1 문제 해결)
-        # 예) 문서 6개의 태그 연결을 6번이 아니라 "where document_id in (?,?,?,?,?,?)" 1번으로 조회
         default_batch_fetch_size: 100
-# [리뷰:중간] spring.jpa.open-in-view 기본값(true)은 기동 시 경고가 뜨고 응답이 끝날 때까지 DB 커넥션을 잡고 있음.
-# REST API라면 꺼두는 걸 권장 (spring.jpa 아래에 open-in-view: false).
-#
-# [리뷰:중간] JwtService가 @Value("${JWT_SECRET}")로 환경변수를 직접 읽고 있음. 아래처럼 설정을 yml에 모아두면 필요한 값이 한눈에 보임.
-# jwt:
-#   secret: ${JWT_SECRET}
-#   expiration-ms: 3600000
+
+# JWT 설정 (JwtService에서 사용)
+jwt:
+  # 토큰 서명용 비밀키 (32바이트 이상, 기본값 없음)
+  secret: ${JWT_SECRET}
+  # 토큰 유효 시간 (밀리초, 기본 1시간)
+  expiration-ms: ${JWT_EXPIRATION_MS:3600000}
+
+# CORS: API를 호출할 수 있는 프론트 주소 (여러 개면 쉼표로 구분, SecurityConfig에서 사용)
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

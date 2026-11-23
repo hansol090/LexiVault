@@ -14,12 +14,20 @@ import java.util.Date;
 @Service
 public class JwtService {
 
+    // 토큰 서명·검증에 쓰는 비밀키
     private final SecretKey secretKey;
-    // [리뷰:낮음] 만료 시간 하드코딩. @Value("${jwt.expiration-ms:3600000}") 처럼 설정으로 빼면 짧은 만료로 테스트하기도 쉬워짐.
-    private final long expirationMillis = 1000L * 60 * 60; // 1시간
 
-    // [리뷰:낮음] 환경변수명을 직접 참조하기보다 application.yml의 jwt.secret: ${JWT_SECRET} 를 거쳐 @Value("${jwt.secret}") 로 읽으면 설정이 한 곳에 모임.
-    public JwtService(@Value("${JWT_SECRET}") String secret) {
+    // 토큰 유효 시간 (밀리초)
+    private final long expirationMillis;
+
+    // application.yml의 jwt.secret(환경변수 JWT_SECRET), jwt.expiration-ms(기본 1시간) 값을 주입받음
+    // (설정이 yml 한 곳에 모여 있어 필요한 값이 한눈에 보이고, 만료 시간도 코드 수정 없이 바꿀 수 있음)
+    public JwtService(
+            @Value("${jwt.secret}") String secret,
+            @Value("${jwt.expiration-ms}") long expirationMillis) {
+        // 만료 시간 저장
+        this.expirationMillis = expirationMillis;
+
         byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
 
         if (keyBytes.length < 32) {
