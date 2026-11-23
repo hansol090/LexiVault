@@ -2,13 +2,15 @@ package com.archive.knowledgearchive;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 
-// [리뷰:중간] contextLoads는 실제 PostgreSQL과 JWT_SECRET 환경변수가 있어야 통과함.
-// 테스트용 설정(application-test.yml + H2 또는 Testcontainers)을 분리하고,
-// DocumentService 소유권 검증(타인 문서 조회/수정/삭제 시 실패) 테스트를 추가하면 좋음.
+// 스프링 설정 전체가 에러 없이 올라오는지 확인하는 기본 테스트
+// @ActiveProfiles("test"): 실제 PostgreSQL·환경변수 대신 H2와 테스트용 JWT 키(application-test.yml)를 사용
 @SpringBootTest
+@ActiveProfiles("test")
 class KnowledgeArchiveApplicationTests {
 
+	// 서버 설정(빈 생성, DB 연결, 보안 설정)이 모두 성공하면 통과
 	@Test
 	void contextLoads() {
 	}

@@ -49,12 +49,14 @@ dependencies {
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
 
 	// ===== 테스트 =====
+	// JPA·검증·웹(MockMvc) 테스트 도구 (JUnit 5, AssertJ, JsonPath 포함)
 	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
-	// [리뷰:중간] 보안 테스트용 의존성 추가 권장:
-	//   testImplementation 'org.springframework.security:spring-security-test'
-	// @WithMockUser, MockMvc로 '타인 문서 접근 시 404' 같은 시나리오를 테스트 코드로 남기면 포트폴리오에서 큰 강점이 됨.
+	// MockMvc 요청에 Spring Security 필터 체인(JWT 필터, 401 처리)까지 적용하기 위한 도구
+	testImplementation 'org.springframework.security:spring-security-test'
+	// 테스트 전용 인메모리 DB (설치 없이 테스트 실행마다 새로 만들어지고 끝나면 사라짐)
+	testRuntimeOnly 'com.h2database:h2'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
