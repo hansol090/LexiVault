@@ -7,10 +7,20 @@ export function createDocument(document) {
   return request('/documents', { method: 'POST', body: document })
 }
 
-// 문서 목록 조회
-// [리뷰:낮음] 자료가 많아지면 getDocuments({ page, size, q }) 형태로 서버 페이징·검색으로 확장 고려(지금 검색은 대시보드에서 클라이언트 필터링).
-export function getDocuments() {
-  return request('/documents')
+// 문서 목록 조회 (tag를 넘기면 그 태그가 붙은 문서만)
+// 예) getDocuments({ tag: 'Spring' }) → GET /api/documents?tag=Spring
+export function getDocuments({ tag } = {}) {
+  // 주소 뒤에 붙일 ?key=value 를 만드는 브라우저 기본 도구 (한글·특수문자를 자동으로 인코딩)
+  const params = new URLSearchParams()
+
+  // 태그 조건이 있을 때만 추가
+  if (tag) {
+    params.set('tag', tag)
+  }
+
+  // 조건이 있으면 "?tag=..."를 붙이고, 없으면 그냥 /documents
+  const query = params.toString()
+  return request(query ? `/documents?${query}` : '/documents')
 }
 
 // 문서 상세 조회 (없거나 남의 문서면 서버가 404 + "자료를 찾을 수 없습니다." 반환)

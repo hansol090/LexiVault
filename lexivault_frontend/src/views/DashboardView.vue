@@ -1,11 +1,12 @@
 <script setup>
-// [리뷰] 목록 조회 / 로딩 / 에러 / 빈 상태 분기가 잘 나뉘어 있음. 남은 이슈:
-//  사이드바 메뉴(내 자료/즐겨찾기/태그)가 실제로는 화면을 바꾸지 않음
-import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+// [리뷰] 목록 조회 / 로딩 / 에러 / 빈 상태 분기가 잘 나뉘어 있음.
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { getDocuments } from '../api/documents'
+import { getTags } from '../api/tags'
 import { logout, getCurrentUser } from '../api/auth'
 
+const route = useRoute()
 const router = useRouter()
 
 // 로그인할 때 저장해 둔 사용자 정보 (이름·이메일), 없으면 null
@@ -23,12 +24,20 @@ function openCreatePage() {
 
 const searchQuery = ref('')
 const selectedType = ref('ALL')
-// [리뷰:중간] activeMenu는 제목/브레드크럼만 바꾸고 목록은 그대로임(즐겨찾기·태그 관리를 눌러도 같은 화면).
-// 기능 준비 전이라면 메뉴를 비활성화('준비 중' 표시)하거나, /favorites /tags 라우트로 분리해 URL과 화면을 일치시키는 걸 권장.
-const activeMenu = ref('dashboard')
 const documents = ref([])
 const isLoading = ref(false)
 const errorMessage = ref('')
+
+// 사이드바에 보여줄 내 태그 목록 (이름 + 자료 수)
+const tags = ref([])
+
+// 지금 선택된 태그: 주소의 ?tag= 값에서 읽음 (새로고침·뒤로 가기에도 그대로 유지되도록 URL을 기준으로 삼음)
+const selectedTag = computed(() => (typeof route.query.tag === 'string' ? route.query.tag : ''))
+
+// 화면 제목: 태그를 골랐으면 "#Spring 태그 자료", 아니면 기본 제목
+const pageTitle = computed(() =>
+  selectedTag.value ? `#${selectedTag.value} 태그 자료` : '나의 지식 라이브러리',
+)
 
 const documentTypes = [
   { label: '전체 자료', value: 'ALL' },
@@ -36,26 +45,20 @@ const documentTypes = [
   { label: '링크 자료', value: 'LINK' },
 ]
 
-const menuItems = [
-  { id: 'dashboard', label: '대시보드', icon: '▦' },
-  { id: 'documents', label: '내 자료', icon: '▤' },
-  { id: 'favorites', label: '즐겨찾기', icon: '☆' },
-  { id: 'tags', label: '태그 관리', icon: '#' },
-]
-
-// 실제 조회한 문서 데이터를 기준으로 통계 계산
+// 지금 화면에 불러온 문서 기준 통계
 const stats = computed(() => [
   {
-    label: '전체 자료',
+    // 태그를 골랐으면 "이 태그의 자료", 아니면 "전체 자료"
+    label: selectedTag.value ? '이 태그의 자료' : '전체 자료',
     value: documents.value.length,
     icon: '▤',
     color: 'purple',
   },
-  // [리뷰:낮음] 즐겨찾기 수가 0으로 고정. 백엔드 기능이 생기기 전까지는 카드를 숨기거나 '준비 중'으로 표시하는 게 자연스러움.
   {
-    label: '즐겨찾기',
-    value: 0,
-    icon: '☆',
+    // 고정 0이던 즐겨찾기 대신, 실제로 쓰고 있는 태그 수
+    label: '사용 중인 태그',
+    value: tags.value.length,
+    icon: '#',
     color: 'yellow',
   },
   {
@@ -66,13 +69,14 @@ const stats = computed(() => [
   },
 ])
 
-// 백엔드에서 로그인한 사용자의 문서 목록 조회
+// 백엔드에서 로그인한 사용자의 문서 목록 조회 (태그를 골랐으면 그 태그 자료만)
 async function loadDocuments() {
   isLoading.value = true
   errorMessage.value = ''
 
   try {
-    const data = await getDocuments()
+    // 선택된 태그를 조건으로 넘김 (없으면 전체)
+    const data = await getDocuments({ tag: selectedTag.value })
 
     if (!Array.isArray(data)) {
       throw new Error('문서 목록 응답 형식이 올바르지 않습니다.')
@@ -88,8 +92,29 @@ async function loadDocuments() {
   }
 }
 
-// [리뷰:낮음] 주석은 '제목 검색'이지만 실제로는 제목+본문+URL을 검색함. 주석과 input placeholder('자료 제목을 검색해 보세요')를 함께 맞출 것.
-// 제목 검색
+// 사이드바용 내 태그 목록 조회 (실패해도 문서 목록은 보여야 하므로 에러를 화면에 띄우지 않음)
+async function loadTags() {
+  try {
+    tags.value = await getTags()
+  } catch (error) {
+    console.error('태그 목록 조회 오류:', error)
+    tags.value = []
+  }
+}
+
+// 태그 선택: 주소를 /?tag=이름 으로 바꿈 → 아래 watch가 목록을 다시 불러옴
+function selectTag(name) {
+  router.push({ name: 'dashboard', query: { tag: name } })
+}
+
+// 태그 선택 해제: 주소에서 ?tag 제거 → 전체 목록
+function clearTag() {
+  router.push({ name: 'dashboard' })
+}
+
+// [리뷰:낮음] 자료 유형 판별(sourceUrl 유무)이 여기, 아래 템플릿, DocumentDetail 세 곳에 반복됨.
+// getDocumentType(doc) 유틸로 빼거나 백엔드 DocumentResponse에 type 필드를 추가하면 한 곳에서 관리 가능.
+// 검색어(제목·본문·URL·태그)와 자료 유형으로 화면에서 한 번 더 거르기
 const filteredDocuments = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
 
@@ -97,15 +122,16 @@ const filteredDocuments = computed(() => {
     const title = (doc.title || '').toLowerCase()
     const content = (doc.content || '').toLowerCase()
     const sourceUrl = (doc.sourceUrl || '').toLowerCase()
+    // 태그 이름도 검색 대상에 포함
+    const tagText = (doc.tags || []).join(' ').toLowerCase()
 
     const matchesSearch =
       !query ||
       title.includes(query) ||
       content.includes(query) ||
-      sourceUrl.includes(query)
+      sourceUrl.includes(query) ||
+      tagText.includes(query)
 
-    // [리뷰:낮음] 자료 유형 판별(sourceUrl 유무)이 여기, 아래 템플릿, DocumentDetail 세 곳에 반복됨.
-    // getDocumentType(doc) 유틸로 빼거나 백엔드 DocumentResponse에 type 필드를 추가하면 한 곳에서 관리 가능.
     const type = doc.sourceUrl ? 'LINK' : 'TEXT'
     const matchesType =
       selectedType.value === 'ALL' ||
@@ -115,6 +141,10 @@ const filteredDocuments = computed(() => {
   })
 })
 
+// 필터(검색어·유형) 때문에 비어 보이는 건지, 정말 자료가 하나도 없는 건지 구분
+const isFiltered = computed(() =>
+  Boolean(searchQuery.value.trim() || selectedType.value !== 'ALL' || selectedTag.value),
+)
 
 // 로그아웃
 function handleLogout() {
@@ -127,8 +157,15 @@ function openDocument(id) {
   router.push(`/documents/${id}`)
 }
 
+// 주소의 ?tag= 값이 바뀌면(태그 클릭, 뒤로 가기 등) 목록을 다시 불러옴
+watch(selectedTag, () => {
+  loadDocuments()
+})
+
+// 화면이 처음 열릴 때 문서 목록과 태그 목록을 함께 불러옴
 onMounted(() => {
   loadDocuments()
+  loadTags()
 })
 </script>
 
@@ -136,20 +173,35 @@ onMounted(() => {
 <template>
   <div class="app-shell">
     <aside class="sidebar">
-      <!-- [리뷰:낮음] href="#" + @click.prevent 대신 <RouterLink to="/"> 사용 권장. -->
-      <a class="brand" href="#" @click.prevent="activeMenu = 'dashboard'">
+      <!-- 로고: 누르면 필터 없는 대시보드로 -->
+      <RouterLink class="brand" to="/">
         <span class="brand-icon">L</span>
         <span>Lexi<span class="brand-light">Vault</span></span>
-      </a>
+      </RouterLink>
 
       <div class="workspace-label">WORKSPACE</div>
 
       <nav class="navigation">
-        <button v-for="item in menuItems" :key="item.id" class="nav-item" :class="{ active: activeMenu === item.id }"
-          @click="activeMenu = item.id">
-          <span class="nav-icon">{{ item.icon }}</span>
-          <span>{{ item.label }}</span>
+        <!-- 전체 자료: 태그 선택이 없을 때 활성화 -->
+        <button class="nav-item" :class="{ active: !selectedTag }" @click="clearTag">
+          <span class="nav-icon">▦</span>
+          <span>전체 자료</span>
         </button>
+      </nav>
+
+      <div class="workspace-label tag-label">TAGS</div>
+
+      <!-- 내 태그 목록: 누르면 그 태그 자료만 보기 (많이 쓴 태그 순) -->
+      <nav class="navigation tag-navigation" aria-label="태그 목록">
+        <button v-for="tag in tags" :key="tag.id" class="nav-item" :class="{ active: selectedTag === tag.name }"
+          @click="selectTag(tag.name)">
+          <span class="nav-icon">#</span>
+          <span class="nav-label">{{ tag.name }}</span>
+          <!-- 이 태그가 붙은 자료 수 -->
+          <span class="nav-count">{{ tag.documentCount }}</span>
+        </button>
+        <!-- 태그가 하나도 없을 때 안내 -->
+        <p v-if="!tags.length" class="tag-empty">자료에 태그를 붙이면 여기에 모여요.</p>
       </nav>
 
       <div class="sidebar-bottom">
@@ -177,11 +229,8 @@ onMounted(() => {
 
     <main class="main-content">
       <header class="topbar">
-        <!--
-          [리뷰:낮음] menuItems.find(...)가 템플릿 두 곳(브레드크럼, h1)에서 반복됨.
-          const activeMenuLabel = computed(() => menuItems.find((i) => i.id === activeMenu.value)?.label) 로 빼면 깔끔함.
-        -->
-        <div class="breadcrumb">Workspace <span>/</span> {{menuItems.find(item => item.id === activeMenu)?.label}}
+        <!-- 현재 위치: 전체 자료 또는 선택한 태그 -->
+        <div class="breadcrumb">Workspace <span>/</span> {{ selectedTag ? `#${selectedTag}` : '전체 자료' }}
         </div>
         <div class="topbar-right">
           <span class="status-dot"></span>
@@ -199,8 +248,7 @@ onMounted(() => {
         <div class="welcome-row">
           <div>
             <div class="eyebrow">YOUR PERSONAL KNOWLEDGE SPACE</div>
-            <h1>{{activeMenu === 'dashboard' ? '나의 지식 라이브러리' : menuItems.find(item => item.id === activeMenu)?.label}}
-            </h1>
+            <h1>{{ pageTitle }}</h1>
             <p class="subtitle">필요한 지식을 모으고, 정리하고, 언제든 다시 찾아보세요.</p>
           </div>
           <button class="primary-button" @click="openCreatePage">
@@ -210,9 +258,15 @@ onMounted(() => {
 
         <div class="search-box">
           <span class="search-icon">⌕</span>
-          <input v-model="searchQuery" placeholder="자료 제목을 검색해 보세요..." aria-label="자료 검색" />
+          <input v-model="searchQuery" placeholder="제목, 본문, 태그로 검색해 보세요..." aria-label="자료 검색" />
           <!-- [리뷰:낮음] 입력 즉시 필터링되므로 '검색' kbd는 동작 없는 장식. 단축키(예: '/' 누르면 포커스)를 연결하거나 제거 권장. -->
           <kbd>검색</kbd>
+        </div>
+
+        <!-- 태그를 선택했을 때만 보이는 "필터 해제" 칩 -->
+        <div v-if="selectedTag" class="active-filter">
+          <span>#{{ selectedTag }} 태그로 보는 중</span>
+          <button type="button" aria-label="태그 필터 해제" @click="clearTag">× 해제</button>
         </div>
 
         <div class="type-filters">
@@ -229,8 +283,8 @@ onMounted(() => {
               <span class="stat-icon" :class="stat.color">{{ stat.icon }}</span>
             </div>
             <div class="stat-value">{{ stat.value }}</div>
-            <!-- [리뷰:낮음] 모든 카드에 같은 안내 문구가 고정됨. 값이 0일 때만 보이도록 v-if 처리하거나 카드별 문구로 바꾸는 걸 권장. -->
-            <div class="stat-foot">자료를 추가하면 여기에 표시됩니다.</div>
+            <!-- 값이 0일 때만 안내 문구 표시 -->
+            <div v-if="stat.value === 0" class="stat-foot">자료를 추가하면 여기에 표시됩니다.</div>
           </article>
         </section>
 
@@ -240,8 +294,8 @@ onMounted(() => {
               <h2>{{ searchQuery ? '검색 결과' : '최근 자료' }}</h2>
               <p>저장한 지식을 한눈에 확인하세요.</p>
             </div>
-            <!-- [리뷰:낮음] '전체 자료' 버튼도 activeMenu만 바꿔서 화면 변화가 없음(위 activeMenu 코멘트와 같은 문제). -->
-            <button class="text-button" @click="activeMenu = 'documents'">
+            <!-- 태그로 보는 중일 때만 "전체 자료로" 버튼 표시 -->
+            <button v-if="selectedTag" class="text-button" @click="clearTag">
               전체 자료 <span>→</span>
             </button>
           </div>
@@ -262,11 +316,7 @@ onMounted(() => {
             </button>
           </div>
 
-          <!-- 문서가 없거나 검색 결과가 없는 경우 -->
-          <!--
-            [리뷰:낮음] 유형 필터(텍스트/링크)로 결과가 0건일 때도 '아직 저장한 자료가 없어요'와 '첫 번째 자료 추가하기'가 보임.
-            documents.length === 0 (진짜 비어 있음)과 filteredDocuments.length === 0 (필터 결과 없음)을 나눠서 문구를 다르게 주는 걸 권장.
-          -->
+          <!-- 문서가 없거나 필터 결과가 없는 경우 (isFiltered로 두 상황의 문구를 구분) -->
           <div v-else-if="filteredDocuments.length === 0" class="empty-state">
             <div class="empty-illustration">
               <div class="paper paper-back"></div>
@@ -279,29 +329,28 @@ onMounted(() => {
             </div>
 
             <h3>
-              {{ searchQuery ? '검색 결과가 없어요' : '아직 저장한 자료가 없어요' }}
+              {{ isFiltered ? '조건에 맞는 자료가 없어요' : '아직 저장한 자료가 없어요' }}
             </h3>
 
             <p>
               {{
-                searchQuery
-                  ? '다른 키워드로 검색해 보세요.'
+                isFiltered
+                  ? '검색어나 필터를 바꿔 보세요.'
                   : '좋은 아이디어와 유용한 정보를 이곳에 모아보세요.'
               }}
             </p>
 
-            <button class="secondary-button" @click="openCreatePage">
+            <!-- 정말 자료가 하나도 없을 때만 "첫 번째 자료 추가" 버튼 -->
+            <button v-if="!isFiltered" class="secondary-button" @click="openCreatePage">
               ＋ 첫 번째 자료 추가하기
             </button>
           </div>
 
           <!-- 실제 DB 문서 목록 -->
           <div v-else class="document-grid">
-            <!--
-              [리뷰:중간] article에 @click만 있어서 키보드(Tab/Enter)로는 상세에 들어갈 수 없음(접근성).
-              <RouterLink :to="`/documents/${doc.id}`" class="document-card"> 로 바꾸면 키보드 이동, 새 탭 열기까지 해결됨.
-            -->
-            <article v-for="doc in filteredDocuments" :key="doc.id" class="document-card" @click="openDocument(doc.id)">
+            <!-- tabindex + Enter: 마우스 없이 키보드(Tab → Enter)로도 상세 화면에 들어갈 수 있게 함 -->
+            <article v-for="doc in filteredDocuments" :key="doc.id" class="document-card" tabindex="0"
+              @click="openDocument(doc.id)" @keydown.enter="openDocument(doc.id)">
               <span class="document-type">
                 {{ doc.sourceUrl ? '링크 자료' : '텍스트 자료' }}
               </span>
@@ -312,7 +361,9 @@ onMounted(() => {
 
               <!-- 태그는 3개까지만 보여주고 나머지는 +개수로 표시 (카드가 너무 길어지지 않도록) -->
               <div v-if="doc.tags?.length" class="card-tags">
-                <span v-for="tag in doc.tags.slice(0, 3)" :key="tag" class="card-tag">#{{ tag }}</span>
+                <!-- 카드 태그를 누르면 그 태그로 필터 (.stop: 카드 클릭으로 상세 화면이 열리지 않게 막음) -->
+                <button v-for="tag in doc.tags.slice(0, 3)" :key="tag" type="button" class="card-tag"
+                  @click.stop="selectTag(tag)">#{{ tag }}</button>
                 <span v-if="doc.tags.length > 3" class="card-tag more">+{{ doc.tags.length - 3 }}</span>
               </div>
 
@@ -428,6 +479,68 @@ onMounted(() => {
 
 .sidebar-bottom {
   margin-top: auto;
+}
+
+/* TAGS 라벨: 위 메뉴와 간격 */
+.tag-label {
+  margin-top: 26px;
+}
+
+/* 태그 목록: 태그가 많아지면 사이드바 안에서만 스크롤 */
+.tag-navigation {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+/* 태그 이름이 길면 말줄임 처리 */
+.nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 태그별 자료 수 배지 */
+.nav-count {
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: #f1f0f5;
+  color: #8f8ca3;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* 태그가 없을 때 안내 문구 */
+.tag-empty {
+  margin: 0;
+  padding: 0 13px;
+  color: #aaa7b9;
+  font-size: 11px;
+}
+
+/* 선택한 태그 표시 + 해제 버튼 */
+.active-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 7px 8px 7px 13px;
+  border-radius: 20px;
+  background: #f0edff;
+  color: #6550db;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 필터 해제 버튼 */
+.active-filter button {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: #6550db;
+  font-size: 11px;
 }
 
 .storage-card {
@@ -901,6 +1014,17 @@ kbd {
   transition: transform 0.2s, box-shadow 0.2s;
 }
 
+/* 키보드로 카드에 포커스가 오면 테두리로 표시 */
+.document-card:focus-visible {
+  outline: 2px solid #8877e8;
+  outline-offset: 2px;
+}
+
+/* 카드 태그에 마우스를 올리면 진하게 */
+.card-tag:hover {
+  background: #e7e1ff;
+}
+
 /* 카드에 마우스를 올리면 살짝 떠오르는 효과 */
 .document-card:hover {
   transform: translateY(-2px);
@@ -936,9 +1060,10 @@ kbd {
   margin-top: 10px;
 }
 
-/* 카드 태그 칩 하나 */
+/* 카드 태그 칩 하나 (버튼이라 기본 테두리 제거) */
 .card-tag {
   padding: 3px 7px;
+  border: 0;
   border-radius: 10px;
   background: #f5f2ff;
   color: #6d59d7;
@@ -1012,6 +1137,12 @@ kbd {
   .workspace-label,
   .sidebar-bottom {
     display: none;
+  }
+
+  /* 모바일에서는 태그 목록도 가로로 넘겨 보기 */
+  .tag-navigation {
+    max-height: none;
+    margin-top: 8px;
   }
 
   .navigation {

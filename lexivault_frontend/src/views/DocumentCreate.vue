@@ -5,6 +5,8 @@ import { useRouter } from 'vue-router'
 import { createDocument } from '@/api/documents'
 // 태그 입력 공통 컴포넌트
 import TagInput from '@/components/TagInput.vue'
+// 이전 화면(태그 필터 등)을 유지한 채 돌아가는 함수
+import { goBackOr } from '@/utils/navigation'
 
 const router = useRouter()
 
@@ -43,7 +45,8 @@ const contentPlaceholder = computed(() =>
 
 // 취소하고 대시보드로 돌아가기
 function cancel() {
-    router.push('/')
+    // 태그로 보던 중이었다면 그 상태 그대로 복귀
+    goBackOr(router, '/')
 }
 
 // 저장 버튼을 눌렀을 때
@@ -94,7 +97,7 @@ async function submitForm() {
         // 저장 요청
         await createDocument(payload)
 
-        // 저장 후 대시보드로 이동
+        // 저장 후에는 전체 목록으로 이동 (태그 필터 화면으로 돌아가면 새 자료가 안 보일 수 있으므로)
         router.push('/')
     } catch (error) {
         console.error('문서 등록 오류:', error)

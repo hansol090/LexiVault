@@ -5,6 +5,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { getDocument, updateDocument, deleteDocument } from '../api/documents'
 // 태그 입력 공통 컴포넌트
 import TagInput from '@/components/TagInput.vue'
+// 이전 화면(태그 필터 등)을 유지한 채 돌아가는 함수
+import { goBackOr } from '@/utils/navigation'
 
 const route = useRoute()
 const router = useRouter()
@@ -126,14 +128,19 @@ async function removeDocument() {
     isDeleting.value = true
 
     try {
-        // 삭제 후 대시보드로 이동 (뒤로 가기로 삭제된 화면에 돌아오지 않도록 replace)
+        // 삭제 후 이전 화면(태그 필터 상태 포함)으로 돌아감 → 목록을 다시 불러오므로 삭제된 자료는 사라져 있음
         await deleteDocument(route.params.id)
-        router.replace('/')
+        goBack()
     } catch (error) {
         errorMessage.value = error.message || '자료 삭제에 실패했습니다.'
     } finally {
         isDeleting.value = false
     }
+}
+
+// 대시보드로 돌아가기: 태그로 보던 중이었다면 그 상태 그대로 복귀
+function goBack() {
+    goBackOr(router, '/')
 }
 
 // 날짜를 한국식 표기로 바꾸는 함수 (예: 2026. 11. 18. 오후 2:30:00)
@@ -155,7 +162,7 @@ watch(
 <template>
     <main class="detail-page">
         <header class="page-header">
-            <button class="back-button" @click="router.push('/')">
+            <button class="back-button" @click="goBack">
                 ← 대시보드
             </button>
             <h1>자료 상세 보기</h1>
@@ -241,7 +248,7 @@ watch(
 
         <section v-else class="detail-card">
             <p class="message">{{ errorMessage || '자료를 찾을 수 없습니다.' }}</p>
-            <button class="primary-button" @click="router.push('/')">
+            <button class="primary-button" @click="goBack">
                 대시보드로 돌아가기
             </button>
         </section>
