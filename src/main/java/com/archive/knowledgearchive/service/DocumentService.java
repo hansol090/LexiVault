@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -69,13 +70,28 @@ public class DocumentService {
         return DocumentResponse.from(savedDocument);
     }
 
-    // 사용자별 문서 목록 조회 (최신순), tag가 있으면 그 태그가 붙은 문서만
-    public List<DocumentResponse> getAllDocuments(Long userId, String tag) {
-        // 태그 조건이 없으면 전체, 있으면 비교용 이름(맨 앞 # 제거 + 소문자)으로 바꿔 필터링
-        List<Document> documents = (tag == null || tag.isBlank())
-                ? documentRepository.findAllByUser_IdOrderByCreatedAtDesc(userId)
-                : documentRepository.findAllByUserIdAndTag(
-                        userId, Tag.normalize(tag.trim().replaceFirst("^#", "")));
+    // 검색어 최대 길이 (너무 긴 검색어로 DB에 부담을 주지 않도록)
+    private static final int MAX_KEYWORD_LENGTH = 100;
+
+    // 사용자별 문서 목록 조회 (최신순)
+    // tag가 있으면 그 태그가 붙은 문서만, q(검색어)가 있으면 제목·본문·URL·태그에 검색어가 포함된 문서만
+    public List<DocumentResponse> getAllDocuments(Long userId, String tag, String q) {
+        // 태그 조건: 비교용 이름(맨 앞 # 제거 + 소문자)으로 바꾸고, 없으면 ''
+        String normalizedTag = (tag == null || tag.isBlank())
+                ? ""
+                : Tag.normalize(tag.trim().replaceFirst("^#", ""));
+
+        // 검색어: 앞뒤 공백 제거 + 소문자, 너무 길면 앞부분만 사용, 없으면 ''
+        String keyword = (q == null) ? "" : q.trim().toLowerCase(Locale.ROOT);
+        if (keyword.length() > MAX_KEYWORD_LENGTH) {
+            keyword = keyword.substring(0, MAX_KEYWORD_LENGTH);
+        }
+
+        // LIKE 패턴: 검색어 속 특수문자(\, %, _)를 일반 글자로 바꾸고 앞뒤에 % (= 어디에든 포함)
+        String pattern = "%" + escapeLike(keyword) + "%";
+
+        // 태그 + 검색어 조건으로 한 번에 조회
+        List<Document> documents = documentRepository.search(userId, normalizedTag, keyword, pattern);
 
         // 응답 DTO로 변환 (각 문서의 태그는 batch fetch로 한 번에 조회됨)
         return documents.stream()
@@ -171,5 +187,14 @@ public class DocumentService {
             result.add(tag);
         });
         return result;
+    }
+
+    // LIKE 검색용 특수문자 처리: 사용자가 입력한 %, _ 가 "아무 글자"라는 뜻으로 동작하지 않게 앞에 \ 를 붙임
+    // 예) "100%" → "100\%" (100% 라는 글자 그대로 검색)
+    private String escapeLike(String value) {
+        return value
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
     }
 }

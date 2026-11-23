@@ -1,6 +1,6 @@
 <script setup>
 // [리뷰] 목록 조회 / 로딩 / 에러 / 빈 상태 분기가 잘 나뉘어 있음.
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getDocuments } from '../api/documents'
 import { getTags } from '../api/tags'
@@ -22,7 +22,13 @@ function openCreatePage() {
   router.push('/documents/new')
 }
 
-const searchQuery = ref('')
+// 주소의 ?q= 값 (서버에 보낼 검색어, 새로고침·뒤로 가기에도 유지)
+const searchKeyword = computed(() => (typeof route.query.q === 'string' ? route.query.q : ''))
+// 검색창에 입력 중인 글자 (처음에는 주소의 검색어로 채움)
+const searchInput = ref(searchKeyword.value)
+// 입력이 멈출 때까지 기다리기 위한 타이머 (디바운스)
+let searchTimer = null
+
 const selectedType = ref('ALL')
 const documents = ref([])
 const isLoading = ref(false)
@@ -75,8 +81,8 @@ async function loadDocuments() {
   errorMessage.value = ''
 
   try {
-    // 선택된 태그를 조건으로 넘김 (없으면 전체)
-    const data = await getDocuments({ tag: selectedTag.value })
+    // 선택된 태그와 검색어를 조건으로 넘김 (없으면 전체)
+    const data = await getDocuments({ tag: selectedTag.value, q: searchKeyword.value })
 
     if (!Array.isArray(data)) {
       throw new Error('문서 목록 응답 형식이 올바르지 않습니다.')
@@ -102,48 +108,34 @@ async function loadTags() {
   }
 }
 
-// 태그 선택: 주소를 /?tag=이름 으로 바꿈 → 아래 watch가 목록을 다시 불러옴
+// 태그 선택: 주소의 ?tag= 만 바꾸고 검색어(?q=)는 유지 → 아래 watch가 목록을 다시 불러옴
 function selectTag(name) {
-  router.push({ name: 'dashboard', query: { tag: name } })
+  router.push({ name: 'dashboard', query: { ...route.query, tag: name } })
 }
 
-// 태그 선택 해제: 주소에서 ?tag 제거 → 전체 목록
+// 태그 선택만 해제 (검색어는 유지) — "× 해제" 칩
 function clearTag() {
+  router.push({ name: 'dashboard', query: { ...route.query, tag: undefined } })
+}
+
+// 태그·검색어 모두 해제하고 전체 자료 보기 — 사이드바 "전체 자료"
+function showAll() {
   router.push({ name: 'dashboard' })
 }
 
 // [리뷰:낮음] 자료 유형 판별(sourceUrl 유무)이 여기, 아래 템플릿, DocumentDetail 세 곳에 반복됨.
 // getDocumentType(doc) 유틸로 빼거나 백엔드 DocumentResponse에 type 필드를 추가하면 한 곳에서 관리 가능.
-// 검색어(제목·본문·URL·태그)와 자료 유형으로 화면에서 한 번 더 거르기
-const filteredDocuments = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase()
-
-  return documents.value.filter((doc) => {
-    const title = (doc.title || '').toLowerCase()
-    const content = (doc.content || '').toLowerCase()
-    const sourceUrl = (doc.sourceUrl || '').toLowerCase()
-    // 태그 이름도 검색 대상에 포함
-    const tagText = (doc.tags || []).join(' ').toLowerCase()
-
-    const matchesSearch =
-      !query ||
-      title.includes(query) ||
-      content.includes(query) ||
-      sourceUrl.includes(query) ||
-      tagText.includes(query)
-
+// 검색어·태그는 서버가 이미 걸러 주므로, 화면에서는 자료 유형(텍스트/링크)만 한 번 더 거름
+const filteredDocuments = computed(() =>
+  documents.value.filter((doc) => {
     const type = doc.sourceUrl ? 'LINK' : 'TEXT'
-    const matchesType =
-      selectedType.value === 'ALL' ||
-      type === selectedType.value
-
-    return matchesSearch && matchesType
-  })
-})
+    return selectedType.value === 'ALL' || type === selectedType.value
+  }),
+)
 
 // 필터(검색어·유형) 때문에 비어 보이는 건지, 정말 자료가 하나도 없는 건지 구분
 const isFiltered = computed(() =>
-  Boolean(searchQuery.value.trim() || selectedType.value !== 'ALL' || selectedTag.value),
+  Boolean(searchKeyword.value || selectedType.value !== 'ALL' || selectedTag.value),
 )
 
 // 로그아웃
@@ -157,9 +149,34 @@ function openDocument(id) {
   router.push(`/documents/${id}`)
 }
 
-// 주소의 ?tag= 값이 바뀌면(태그 클릭, 뒤로 가기 등) 목록을 다시 불러옴
-watch(selectedTag, () => {
+// 검색창 입력 → 입력이 0.3초 멈추면 주소의 ?q= 를 바꿈 (디바운스: 글자마다 서버에 요청하지 않도록)
+watch(searchInput, (value) => {
+  // 이전 타이머 취소 (계속 입력 중이면 요청을 미룸)
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    const q = value.trim()
+    // 주소의 검색어와 같으면 아무것도 하지 않음
+    if (q === searchKeyword.value) return
+    // replace: 글자마다 뒤로 가기 기록이 쌓이지 않도록 현재 기록을 교체 (빈 검색어면 ?q 제거)
+    router.replace({ name: 'dashboard', query: { ...route.query, q: q || undefined } })
+  }, 300)
+})
+
+// 뒤로 가기 등으로 주소의 검색어가 바뀌면 검색창 글자도 맞춰 줌
+watch(searchKeyword, (value) => {
+  if (value !== searchInput.value.trim()) {
+    searchInput.value = value
+  }
+})
+
+// 주소의 ?tag= 또는 ?q= 가 바뀌면(태그 클릭, 검색, 뒤로 가기 등) 목록을 다시 불러옴
+watch([selectedTag, searchKeyword], () => {
   loadDocuments()
+})
+
+// 화면을 떠날 때 남아 있는 검색 타이머 정리
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
 })
 
 // 화면이 처음 열릴 때 문서 목록과 태그 목록을 함께 불러옴
@@ -183,7 +200,7 @@ onMounted(() => {
 
       <nav class="navigation">
         <!-- 전체 자료: 태그 선택이 없을 때 활성화 -->
-        <button class="nav-item" :class="{ active: !selectedTag }" @click="clearTag">
+        <button class="nav-item" :class="{ active: !selectedTag && !searchKeyword }" @click="showAll">
           <span class="nav-icon">▦</span>
           <span>전체 자료</span>
         </button>
@@ -258,9 +275,11 @@ onMounted(() => {
 
         <div class="search-box">
           <span class="search-icon">⌕</span>
-          <input v-model="searchQuery" placeholder="제목, 본문, 태그로 검색해 보세요..." aria-label="자료 검색" />
-          <!-- [리뷰:낮음] 입력 즉시 필터링되므로 '검색' kbd는 동작 없는 장식. 단축키(예: '/' 누르면 포커스)를 연결하거나 제거 권장. -->
-          <kbd>검색</kbd>
+          <!-- 입력이 멈추면 서버 검색 (제목·본문·URL·태그) -->
+          <input v-model="searchInput" placeholder="제목, 본문, 태그로 검색해 보세요..." aria-label="자료 검색" />
+          <!-- 검색어가 있을 때만 지우기 버튼 표시 -->
+          <button v-if="searchInput" type="button" class="search-clear" aria-label="검색어 지우기"
+            @click="searchInput = ''">×</button>
         </div>
 
         <!-- 태그를 선택했을 때만 보이는 "필터 해제" 칩 -->
@@ -291,7 +310,7 @@ onMounted(() => {
         <section class="library-section">
           <div class="section-heading">
             <div>
-              <h2>{{ searchQuery ? '검색 결과' : '최근 자료' }}</h2>
+              <h2>{{ searchKeyword ? `'${searchKeyword}' 검색 결과` : '최근 자료' }}</h2>
               <p>저장한 지식을 한눈에 확인하세요.</p>
             </div>
             <!-- 태그로 보는 중일 때만 "전체 자료로" 버튼 표시 -->
@@ -531,6 +550,24 @@ onMounted(() => {
   color: #6550db;
   font-size: 12px;
   font-weight: 600;
+}
+
+/* 검색어 지우기(×) 버튼 */
+.search-clear {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: #f1f0f5;
+  color: #8f8ca3;
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* 검색어 지우기 버튼에 마우스를 올렸을 때 */
+.search-clear:hover {
+  background: #e7e1ff;
+  color: #6550db;
 }
 
 /* 필터 해제 버튼 */

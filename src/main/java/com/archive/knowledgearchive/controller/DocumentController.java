@@ -44,14 +44,20 @@ public class DocumentController {
                 .body(savedDocument);
     }
 
-    // 로그인한 사용자의 문서 전체 조회 (예: GET /api/documents?tag=Spring 이면 Spring 태그 문서만)
+    // 로그인한 사용자의 문서 목록 조회
+    // 예) GET /api/documents                → 전체
+    //     GET /api/documents?tag=Spring     → Spring 태그 문서만
+    //     GET /api/documents?q=트랜잭션      → 검색어가 포함된 문서만
+    //     GET /api/documents?tag=Spring&q=트랜잭션 → 두 조건 모두
     @GetMapping
     public List<DocumentResponse> getAllDocuments(
             @AuthenticationPrincipal Long userId,
             // 주소의 ?tag= 값 (없어도 되는 선택 값)
-            @RequestParam(value = "tag", required = false) String tag) {
+            @RequestParam(value = "tag", required = false) String tag,
+            // 주소의 ?q= 검색어 (없어도 되는 선택 값)
+            @RequestParam(value = "q", required = false) String q) {
 
-        return documentService.getAllDocuments(userId, tag);
+        return documentService.getAllDocuments(userId, tag, q);
     }
 
     // 본인의 문서 상세 조회

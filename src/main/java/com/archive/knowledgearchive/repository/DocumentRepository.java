@@ -12,26 +12,36 @@ import java.util.Optional;
 public interface DocumentRepository
         extends JpaRepository<Document, Long> {
 
-    // 특정 사용자의 문서 전체를 최신순(등록 시각 내림차순)으로 조회
-    // (각 문서의 태그는 지연 로딩되지만 default_batch_fetch_size 설정으로 IN 조건 한 번에 함께 조회됨)
-    List<Document> findAllByUser_IdOrderByCreatedAtDesc(Long userId);
-
-    // 특정 태그가 붙은 내 문서만 최신순으로 조회
-    // exists 서브쿼리를 쓴 이유: 조인으로 걸면 조건에 맞는 연결 행만큼 문서가 중복될 수 있어서,
-    // "이 문서에 해당 태그가 하나라도 있는가"만 확인함
+    // 내 문서 검색: 태그 조건과 검색어 조건을 함께 적용하고 최신순으로 정렬
+    // - tag가 ''(빈 문자열)이면 태그 조건 무시, 아니면 그 태그가 붙은 문서만 (exists: 중복 없이 존재 여부만 확인)
+    // - keyword가 ''이면 검색 조건 무시, 아니면 제목·본문·URL·태그 이름 중 하나라도 포함된 문서만
+    // - null 대신 ''을 쓰는 이유: PostgreSQL은 "null 파라미터 is null" 비교에서 타입을 알 수 없다는 오류를 낼 수 있음
+    // - like ... escape '\': 사용자가 입력한 %, _ 를 와일드카드가 아닌 일반 글자로 취급
+    // (각 문서의 태그는 default_batch_fetch_size 설정으로 IN 조건 한 번에 함께 조회됨)
     @Query("""
             select d from Document d
             where d.user.id = :userId
-              and exists (
+              and (:tag = '' or exists (
                   select 1 from DocumentTag dt
                   where dt.document = d
-                    and dt.tag.normalizedName = :normalizedTag
-              )
+                    and dt.tag.normalizedName = :tag
+              ))
+              and (:keyword = ''
+                   or lower(d.title) like :pattern escape '\\'
+                   or lower(d.content) like :pattern escape '\\'
+                   or lower(d.sourceUrl) like :pattern escape '\\'
+                   or exists (
+                       select 1 from DocumentTag kt
+                       where kt.document = d
+                         and kt.tag.normalizedName like :pattern escape '\\'
+                   ))
             order by d.createdAt desc
             """)
-    List<Document> findAllByUserIdAndTag(
+    List<Document> search(
             @Param("userId") Long userId,
-            @Param("normalizedTag") String normalizedTag);
+            @Param("tag") String tag,
+            @Param("keyword") String keyword,
+            @Param("pattern") String pattern);
 
     // 특정 사용자의 문서 한 건 조회
     Optional<Document> findByIdAndUser_Id(
