@@ -3,6 +3,8 @@
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getDocument, updateDocument, deleteDocument } from '../api/documents'
+// 태그 입력 공통 컴포넌트
+import TagInput from '@/components/TagInput.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +27,8 @@ const editForm = ref({
     title: '',
     content: '',
     sourceUrl: '',
+    // 태그 이름 목록
+    tags: [],
 })
 
 // 수정 폼을 현재 문서 값으로 채우는 함수 (불러올 때·취소할 때 공통 사용)
@@ -33,6 +37,8 @@ function resetEditForm() {
         title: doc.value?.title || '',
         content: doc.value?.content || '',
         sourceUrl: doc.value?.sourceUrl || '',
+        // 원본 배열을 직접 바꾸지 않도록 복사본 사용 (취소하면 원래 태그로 돌아가야 하므로)
+        tags: [...(doc.value?.tags || [])],
     }
 }
 
@@ -96,6 +102,8 @@ async function saveDocument() {
             title,
             content: editForm.value.content,
             sourceUrl: sourceUrl || null,
+            // 수정한 태그 목록 (빈 배열이면 태그 모두 제거)
+            tags: editForm.value.tags,
         })
 
         // 보기 모드로 전환
@@ -173,6 +181,10 @@ watch(
                 <label for="content">본문</label>
                 <textarea id="content" v-model="editForm.content" rows="12" />
 
+                <label for="tags">태그</label>
+                <!-- 공통 태그 입력 컴포넌트: editForm.tags 배열과 양방향 연결 -->
+                <TagInput v-model="editForm.tags" input-id="tags" />
+
                 <div class="actions">
                     <!-- submit 버튼: form의 saveDocument 실행 -->
                     <button type="submit" class="primary-button" :disabled="isSaving">
@@ -191,6 +203,11 @@ watch(
                 </span>
 
                 <h2>{{ doc.title || '제목 없는 자료' }}</h2>
+
+                <!-- 태그 칩 목록 (태그가 있을 때만) -->
+                <div v-if="doc.tags?.length" class="tag-list">
+                    <span v-for="tag in doc.tags" :key="tag" class="tag-chip">#{{ tag }}</span>
+                </div>
 
                 <p v-if="doc.sourceUrl" class="source-url">
                     <a :href="doc.sourceUrl" target="_blank" rel="noopener noreferrer">
@@ -342,5 +359,22 @@ button:disabled {
 .error-message {
     color: #d12f45;
     margin-bottom: 16px;
+}
+
+/* 보기 모드의 태그 칩 목록 */
+.tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 4px 0 14px;
+}
+
+/* 태그 칩 하나 (보기 전용이라 클릭 동작 없음) */
+.tag-chip {
+    padding: 5px 9px;
+    border-radius: 20px;
+    background: #f5f2ff;
+    color: #6d59d7;
+    font-size: 11px;
 }
 </style>

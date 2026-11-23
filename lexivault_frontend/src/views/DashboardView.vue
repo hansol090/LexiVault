@@ -310,6 +310,12 @@ onMounted(() => {
 
               <p>{{ doc.content || doc.sourceUrl || '저장된 자료입니다.' }}</p>
 
+              <!-- 태그는 3개까지만 보여주고 나머지는 +개수로 표시 (카드가 너무 길어지지 않도록) -->
+              <div v-if="doc.tags?.length" class="card-tags">
+                <span v-for="tag in doc.tags.slice(0, 3)" :key="tag" class="card-tag">#{{ tag }}</span>
+                <span v-if="doc.tags.length > 3" class="card-tag more">+{{ doc.tags.length - 3 }}</span>
+              </div>
+
               <small v-if="doc.createdAt" class="document-date">
                 {{ new Date(doc.createdAt).toLocaleDateString('ko-KR') }}
               </small>
@@ -920,6 +926,29 @@ kbd {
   color: #89869c;
   font-size: 11px;
   line-height: 1.7;
+}
+
+/* 카드 안의 태그 칩 목록 */
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+/* 카드 태그 칩 하나 */
+.card-tag {
+  padding: 3px 7px;
+  border-radius: 10px;
+  background: #f5f2ff;
+  color: #6d59d7;
+  font-size: 10px;
+}
+
+/* "+2" 처럼 남은 개수를 표시하는 칩 */
+.card-tag.more {
+  background: #f1f0f5;
+  color: #8f8ca3;
 }
 
 /* 카드 하단 등록 날짜: 원래 모바일 미디어쿼리 안에만 있었음 → 공통 스타일로 이동 */

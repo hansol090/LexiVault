@@ -3,12 +3,10 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { createDocument } from '@/api/documents'
+// 태그 입력 공통 컴포넌트
+import TagInput from '@/components/TagInput.vue'
 
 const router = useRouter()
-
-// 태그 저장 기능 사용 여부: 백엔드 태그 기능이 완성되면 true로 바꿔 입력을 열어 줌
-// (지금 입력을 받으면 저장되지 않고 사라지기 때문에 막아 둠)
-const TAGS_ENABLED = false
 
 // [리뷰:낮음] 이 파일만 들여쓰기가 4칸(다른 파일은 2칸). .prettierrc가 있으니 npm run format 으로 통일 권장.
 // 입력 폼 값
@@ -21,12 +19,10 @@ const form = ref({
     sourceUrl: '',
     // 본문 (텍스트 메모는 필수, 웹 링크는 메모로 선택 입력)
     content: '',
-    // 태그 목록 (태그 기능 완성 전까지는 저장되지 않음)
+    // 태그 목록 (TagInput 컴포넌트와 v-model로 연결)
     tags: [],
 })
 
-// 태그 입력칸에 쓰고 있는 글자
-const tagInput = ref('')
 // 화면에 보여줄 에러 메시지
 const errorMessage = ref('')
 // 저장 요청 중인지 여부 (중복 클릭 방지)
@@ -44,31 +40,6 @@ const contentPlaceholder = computed(() =>
         ? '이 링크를 저장하는 이유나 기억할 내용을 적어 두세요.'
         : '나중에 다시 참고할 내용을 기록해 보세요.',
 )
-
-// 태그 추가 (Enter 키 또는 추가 버튼)
-function addTag(event) {
-    // 한글 입력 중(조합 중) Enter는 무시 → 마지막 글자가 남거나 태그가 두 번 들어가는 문제 방지
-    if (event?.isComposing) return
-
-    // 앞뒤 공백과 맨 앞 # 제거
-    const tag = tagInput.value.trim().replace(/^#/, '')
-
-    // 빈 값이면 추가하지 않음
-    if (!tag) return
-
-    // 같은 태그가 없을 때만 추가
-    if (!form.value.tags.includes(tag)) {
-        form.value.tags.push(tag)
-    }
-
-    // 입력칸 비우기
-    tagInput.value = ''
-}
-
-// 태그 삭제
-function removeTag(tag) {
-    form.value.tags = form.value.tags.filter((item) => item !== tag)
-}
 
 // 취소하고 대시보드로 돌아가기
 function cancel() {
@@ -116,6 +87,8 @@ async function submitForm() {
             title,
             content: content || null,
             sourceUrl: isLink.value ? sourceUrl : null,
+            // 태그 이름 목록 (서버에서 중복 정리·기존 태그 재사용)
+            tags: form.value.tags,
         }
 
         // 저장 요청
@@ -184,29 +157,9 @@ async function submitForm() {
                 </div>
 
                 <div class="form-section">
-                    <label for="tagInput">
-                        태그
-                        <!-- 기능 준비 중 표시 -->
-                        <em v-if="!TAGS_ENABLED" class="soon-badge">준비 중</em>
-                    </label>
-                    <div class="tag-input-row">
-                        <!-- 태그 기능이 꺼져 있으면 입력과 버튼을 비활성화 -->
-                        <input id="tagInput" v-model="tagInput" type="text" placeholder="태그 입력 후 Enter"
-                            :disabled="!TAGS_ENABLED" @keydown.enter.prevent="addTag" />
-                        <button type="button" class="add-tag-button" :disabled="!TAGS_ENABLED" @click="addTag">
-                            추가
-                        </button>
-                    </div>
-                    <div v-if="form.tags.length" class="tag-list">
-                        <button v-for="tag in form.tags" :key="tag" type="button" class="tag-chip"
-                            :aria-label="`${tag} 태그 삭제`" @click="removeTag(tag)">
-                            #{{ tag }} <span>×</span>
-                        </button>
-                    </div>
-                    <!-- 기능 상태에 따라 안내 문구 변경 -->
-                    <p class="field-hint">
-                        {{ TAGS_ENABLED ? '예: Spring Boot, 개발, 아이디어' : '태그 저장 기능은 곧 추가될 예정이에요.' }}
-                    </p>
+                    <label for="tagInput">태그</label>
+                    <!-- 공통 태그 입력 컴포넌트: form.tags 배열과 양방향 연결 -->
+                    <TagInput v-model="form.tags" input-id="tagInput" />
                 </div>
 
                 <p v-if="errorMessage" class="error-message" role="alert">
@@ -368,48 +321,6 @@ h1 {
     font-size: 10px;
 }
 
-.tag-input-row {
-    display: flex;
-    gap: 8px;
-}
-
-.tag-input-row input {
-    flex: 1;
-    min-width: 0;
-}
-
-.add-tag-button {
-    padding: 0 17px;
-    border: 1px solid #e3defe;
-    border-radius: 8px;
-    background: #f8f6ff;
-    color: #6d59d7;
-    cursor: pointer;
-    font-size: 12px;
-}
-
-.tag-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 7px;
-    margin-top: 12px;
-}
-
-.tag-chip {
-    padding: 6px 9px;
-    border: 1px solid #e6e1ff;
-    border-radius: 20px;
-    background: #f5f2ff;
-    color: #6d59d7;
-    cursor: pointer;
-    font-size: 11px;
-}
-
-.tag-chip span {
-    margin-left: 5px;
-    color: #9b8ce7;
-}
-
 .error-message {
     padding: 11px 13px;
     border-radius: 8px;
@@ -467,24 +378,5 @@ h1 {
     h1 {
         font-size: 25px;
     }
-}
-
-/* "준비 중" 작은 배지 */
-.soon-badge {
-    margin-left: 6px;
-    padding: 2px 7px;
-    border-radius: 10px;
-    background: #f1effd;
-    color: #8a7fd0;
-    font-size: 10px;
-    font-style: normal;
-    font-weight: 500;
-}
-
-/* 비활성화된 입력칸·버튼은 흐리게 표시하고 클릭 불가 커서 */
-.tag-input-row input:disabled,
-.add-tag-button:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
 }
 </style>
