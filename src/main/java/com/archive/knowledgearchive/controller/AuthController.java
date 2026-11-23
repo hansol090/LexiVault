@@ -5,6 +5,7 @@ package com.archive.knowledgearchive.controller;
 import com.archive.knowledgearchive.dto.LoginRequest;
 import com.archive.knowledgearchive.dto.LoginResponse;
 import com.archive.knowledgearchive.dto.SignupRequest;
+import com.archive.knowledgearchive.dto.SignupResponse;
 import com.archive.knowledgearchive.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -31,12 +32,10 @@ public class AuthController {
     @Operation(summary = "회원가입", description = "이메일은 대소문자를 구분하지 않으며, 이미 가입된 이메일이면 409를 반환합니다.")
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    // [리뷰:중간] String 반환이라 Content-Type이 text/plain. 다른 API는 JSON이므로 통일 권장.
-    // 예) return Map.of("message", "회원가입이 완료되었습니다.");  또는 SignupResponse(id, email) record
-    // 바꾸면 프론트 api/auth.js 의 signup()도 response.json()으로 맞출 것.
-    public String signup(@Valid @RequestBody SignupRequest request) {
-        userService.signup(request);
-        return "회원가입이 완료되었습니다.";
+    // 다른 API와 같이 JSON으로 응답 (예전에는 글자(text/plain)로 응답해 형식이 달랐음)
+    public SignupResponse signup(@Valid @RequestBody SignupRequest request) {
+        // 가입 처리 후 회원 ID·이름·이메일을 201 Created와 함께 반환
+        return userService.signup(request);
     }
     
     @Operation(summary = "로그인", description = "성공하면 1시간 동안 유효한 JWT 토큰을 반환합니다.")

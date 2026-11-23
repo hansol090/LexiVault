@@ -121,13 +121,16 @@ class DocumentApiTest {
     @Test
     @DisplayName("회원가입 후 로그인하면 토큰을 받고, 비밀번호가 틀리면 401 INVALID_CREDENTIALS")
     void signupAndLogin() throws Exception {
-        // 회원가입 → 201
+        // 회원가입 → 201 + JSON 응답 (이메일은 소문자로 정규화되어 저장)
         mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name": "tester", "email": "Tester@Example.com", "password": "password123"}
                                 """))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNumber())
+                .andExpect(jsonPath("$.email").value("tester@example.com"))
+                .andExpect(jsonPath("$.password").doesNotExist());
 
         // 소문자 이메일로 로그인 → 200 + 토큰 (이메일 대소문자 정규화 확인)
         mockMvc.perform(post("/api/auth/login")

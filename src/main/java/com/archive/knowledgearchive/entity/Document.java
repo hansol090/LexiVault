@@ -30,11 +30,10 @@ public class Document {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    // [리뷰:중간] 모든 문서는 작성자가 있어야 하므로 @JoinColumn(name = "user_id", nullable = false) 권장.
-    // ddl-auto: update는 기존 컬럼 제약을 바꾸지 않으니 기존 테이블은 직접 변경 필요:
-    //   ALTER TABLE documents ALTER COLUMN user_id SET NOT NULL;  (user_id가 비어 있는 행이 있으면 먼저 정리)
+    // 작성자: 모든 문서는 반드시 작성자가 있어야 하므로 DB 컬럼도 NOT NULL
+    // (ddl-auto: update는 기존 컬럼 제약을 바꾸지 않아, 이미 만들어진 테이블은 ALTER TABLE로 직접 변경)
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
+    @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
     // 이 문서에 붙은 태그 연결 목록 (주인은 DocumentTag.document, 이쪽은 조회용 반대편)

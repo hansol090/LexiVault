@@ -5,6 +5,7 @@ package com.archive.knowledgearchive.service;
 import com.archive.knowledgearchive.dto.LoginRequest;
 import com.archive.knowledgearchive.dto.LoginResponse;
 import com.archive.knowledgearchive.dto.SignupRequest;
+import com.archive.knowledgearchive.dto.SignupResponse;
 import com.archive.knowledgearchive.entity.User;
 import com.archive.knowledgearchive.exception.CustomException;
 import com.archive.knowledgearchive.exception.ErrorCode;
@@ -31,8 +32,9 @@ public class UserService {
         this.jwtService = jwtService;
     }
 
+    // 회원가입: 저장된 회원 정보를 응답 DTO로 돌려줌
     @Transactional
-    public void signup(SignupRequest request) {
+    public SignupResponse signup(SignupRequest request) {
 
         // 이메일을 정규화(공백 제거 + 소문자)해서 Test@a.com 과 test@a.com 을 같은 계정으로 취급
         String email = normalizeEmail(request.email());
@@ -53,7 +55,9 @@ public class UserService {
                 encodedPassword
         );
 
-        userRepository.save(user);
+        // 저장 후 DB가 만든 ID까지 포함해 응답 DTO로 변환
+        User savedUser = userRepository.save(user);
+        return new SignupResponse(savedUser.getId(), savedUser.getName(), savedUser.getEmail());
     }
 
     @Transactional(readOnly = true)
