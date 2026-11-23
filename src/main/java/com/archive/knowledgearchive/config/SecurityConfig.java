@@ -76,6 +76,13 @@ public class SecurityConfig {
                 ).permitAll()
                 // 스프링의 기본 에러 경로도 허용 (컨트롤러 밖에서 난 에러가 /error로 넘어올 때 401로 바뀌지 않도록)
                 .requestMatchers("/error").permitAll()
+                // API 문서 화면(Swagger UI)과 문서 데이터(/v3/api-docs)는 토큰 없이 열람 가능
+                // (문서만 보이는 것이고, 실제 API 호출은 여전히 토큰이 필요함)
+                .requestMatchers(
+                    "/swagger-ui.html",
+                    "/swagger-ui/**",
+                    "/v3/api-docs/**"
+                ).permitAll()
                 // 그 외 모든 요청은 로그인(유효한 토큰) 필요
                 .anyRequest().authenticated()
             )

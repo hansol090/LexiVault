@@ -19,10 +19,36 @@ repositories {
 }
 
 dependencies {
-	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	// ===== 웹 =====
+	// REST API (Spring MVC + 내장 Tomcat)
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	// 요청 값 검증 (@Valid, @NotBlank 등)
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	// API 문서 자동 생성 + Swagger UI 화면 (/swagger-ui.html), Spring Boot 4용 3.x 버전
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1'
+
+	// ===== 데이터 =====
+	// JPA (Hibernate)
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	// PostgreSQL 드라이버 (실행할 때만 필요)
 	runtimeOnly 'org.postgresql:postgresql'
+
+	// ===== 보안 =====
+	// Spring Security (인증·인가 필터)
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	// JWT 생성·검증 라이브러리
+	// [리뷰:낮음] jjwt-jackson은 Jackson 2(com.fasterxml)에 의존함. Boot 4는 기본이 Jackson 3라
+	// 두 버전이 함께 들어올 수 있으니 ./gradlew dependencies 로 한 번 확인해 볼 것.
+	// (클레임이 단순해서 동작에는 문제 없을 가능성이 높음)
+	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
+	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
+	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+
+	// ===== 개발 편의 =====
+	// 코드 수정 시 서버 자동 재시작
+	developmentOnly 'org.springframework.boot:spring-boot-devtools'
+
+	// ===== 테스트 =====
 	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
@@ -30,15 +56,6 @@ dependencies {
 	//   testImplementation 'org.springframework.security:spring-security-test'
 	// @WithMockUser, MockMvc로 '타인 문서 접근 시 404' 같은 시나리오를 테스트 코드로 남기면 포트폴리오에서 큰 강점이 됨.
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-	developmentOnly 'org.springframework.boot:spring-boot-devtools'
-	// [리뷰:낮음] security/jjwt 의존성이 devtools 아래에 섞여 있음. 웹/데이터/보안/테스트 순으로 묶어 두면 읽기 편함.
-	implementation 'org.springframework.boot:spring-boot-starter-security'
-	// [리뷰:낮음] jjwt-jackson은 Jackson 2(com.fasterxml)에 의존함. Boot 4는 기본이 Jackson 3라
-	// 두 버전이 함께 들어올 수 있으니 ./gradlew dependencies 로 한 번 확인해 볼 것.
-	// (클레임이 단순해서 동작에는 문제 없을 가능성이 높음)
-	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
-	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
-	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
 }
 
 tasks.named('test') {

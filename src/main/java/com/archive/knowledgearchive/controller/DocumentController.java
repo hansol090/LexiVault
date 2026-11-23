@@ -7,6 +7,9 @@ import com.archive.knowledgearchive.dto.DocumentRequest;
 import com.archive.knowledgearchive.dto.DocumentResponse;
 import com.archive.knowledgearchive.service.DocumentService;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +18,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+// Swagger UI에서 API를 묶어 보여줄 그룹 이름
+@Tag(name = "자료", description = "자료 등록·조회·검색·수정·삭제 (본인 자료만 접근 가능)")
 @RestController
 @RequestMapping("/api/documents")
 public class DocumentController {
@@ -27,10 +32,11 @@ public class DocumentController {
     }
 
     // 문서 등록
+    @Operation(summary = "자료 등록", description = "tags를 함께 보내면 없는 태그는 새로 만들고 있는 태그는 재사용합니다.")
     @PostMapping
     public ResponseEntity<DocumentResponse> createDocument(
             // 토큰에서 꺼낸 로그인 사용자 ID (요청 바디가 아닌 토큰 기준이라 작성자를 위조할 수 없음)
-            @AuthenticationPrincipal Long userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
             // 요청 바디를 DocumentRequest로 받고, @Valid로 제목·URL 규칙 검사 (실패 시 400)
             @Valid @RequestBody DocumentRequest request) {
 
@@ -49,32 +55,38 @@ public class DocumentController {
     //     GET /api/documents?tag=Spring     → Spring 태그 문서만
     //     GET /api/documents?q=트랜잭션      → 검색어가 포함된 문서만
     //     GET /api/documents?tag=Spring&q=트랜잭션 → 두 조건 모두
+    @Operation(summary = "자료 목록 조회·검색", description = "최신순으로 반환합니다. tag와 q를 함께 쓰면 두 조건을 모두 만족하는 자료만 반환합니다.")
     @GetMapping
     public List<DocumentResponse> getAllDocuments(
-            @AuthenticationPrincipal Long userId,
+            // @Parameter(hidden = true): 토큰에서 꺼내는 값이라 Swagger 입력칸에 보이지 않게 숨김
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
             // 주소의 ?tag= 값 (없어도 되는 선택 값)
+            @Parameter(description = "태그 이름 (대소문자 무시, 예: Spring)")
             @RequestParam(value = "tag", required = false) String tag,
             // 주소의 ?q= 검색어 (없어도 되는 선택 값)
+            @Parameter(description = "검색어 (제목·본문·URL·태그 이름에서 검색)")
             @RequestParam(value = "q", required = false) String q) {
 
         return documentService.getAllDocuments(userId, tag, q);
     }
 
     // 본인의 문서 상세 조회
+    @Operation(summary = "자료 상세 조회", description = "없거나 다른 사용자의 자료면 404를 반환합니다.")
     @GetMapping("/{id}")
     public DocumentResponse getDocumentById(
             @PathVariable("id") Long id,
-            @AuthenticationPrincipal Long userId) {
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
 
         // 문서가 없으면 서비스에서 404 예외가 발생해 GlobalExceptionHandler가 응답을 만듦
         return documentService.getDocumentById(id, userId);
     }
 
     // 본인의 문서 수정
+    @Operation(summary = "자료 수정", description = "tags를 생략하면 기존 태그를 유지하고, 빈 배열([])이면 태그를 모두 제거합니다.")
     @PutMapping("/{id}")
     public DocumentResponse updateDocument(
             @PathVariable("id") Long id,
-            @AuthenticationPrincipal Long userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
             // 등록과 같은 DTO와 검증 규칙 사용
             @Valid @RequestBody DocumentRequest request) {
 
@@ -83,10 +95,11 @@ public class DocumentController {
     }
 
     // 본인의 문서 삭제
+    @Operation(summary = "자료 삭제", description = "성공하면 본문 없이 204를 반환합니다.")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteDocument(
             @PathVariable("id") Long id,
-            @AuthenticationPrincipal Long userId) {
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
 
         // 삭제 실행 (없거나 남의 문서면 서비스에서 404 예외)
         documentService.deleteDocument(id, userId);
