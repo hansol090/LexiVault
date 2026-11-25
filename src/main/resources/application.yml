@@ -15,6 +15,11 @@ spring:
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
+  flyway:
+    # 기본은 꺼 둠: 개발(dev)은 ddl-auto: update, 테스트(test)는 H2 create-drop으로 테이블을 만들기 때문
+    # 운영(prod)에서만 켜서 db/migration 폴더의 SQL로 테이블을 만들고 변경 이력을 관리
+    enabled: false
+
   jpa:
     # 요청이 끝날 때까지 DB 연결을 붙잡지 않도록 끔 (지연 로딩은 서비스의 트랜잭션 안에서만 사용)
     open-in-view: false

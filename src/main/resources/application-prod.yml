@@ -1,10 +1,14 @@
 # 운영용 설정 (서버에서 SPRING_PROFILES_ACTIVE=prod 로 실행할 때 적용)
 
 spring:
+  flyway:
+    # 서버 시작 시 db/migration/V*.sql 중 아직 적용하지 않은 파일을 순서대로 실행
+    # (빈 DB면 V1부터 실행해 테이블 생성, 실행 기록은 flyway_schema_history 테이블에 남음)
+    enabled: true
+
   jpa:
     hibernate:
-      # 테이블을 자동으로 바꾸지 않고, 엔티티와 테이블 구조가 맞는지만 확인 (다르면 서버 시작 실패)
-      # (테이블 생성은 7일차에 Flyway 마이그레이션으로 관리할 예정)
+      # 테이블은 Flyway가 만들고, Hibernate는 엔티티와 테이블 구조가 맞는지만 확인 (다르면 서버 시작 실패)
       ddl-auto: validate
 
 # API 문서(Swagger)는 운영에서 기본으로 꺼 둠 (공개하려면 SWAGGER_ENABLED=true)

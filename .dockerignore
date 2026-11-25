@@ -1,0 +1,31 @@
+# 백엔드 이미지를 만들 때 Docker에 보내지 않을 파일·폴더
+# (빌드에 필요 없는 파일을 빼서 빌드 속도를 높이고, 비밀값이 이미지에 들어가는 것을 막음)
+
+# 프론트엔드 폴더 (프론트는 자체 Dockerfile로 따로 빌드)
+lexivault_frontend/
+
+# 빌드 결과물·캐시 (컨테이너 안에서 새로 만듦)
+build/
+bin/
+.gradle/
+out/
+
+# IDE·에디터 설정
+.idea/
+.vscode/
+.settings/
+.metadata/
+.project
+.classpath
+.factorypath
+
+# Git 기록
+.git/
+
+# 비밀값이 들어 있는 환경 파일 (절대 이미지에 넣지 않음)
+.env
+.env.*
+
+# Docker 관련 파일 자체
+Dockerfile
+docker-compose.yml
