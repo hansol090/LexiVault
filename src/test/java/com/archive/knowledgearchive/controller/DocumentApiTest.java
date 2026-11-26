@@ -253,4 +253,12 @@ class DocumentApiTest {
                 .andExpect(jsonPath("$.totalElements").value(3))
                 .andExpect(jsonPath("$.hasNext").value(true));
     }
+
+    @Test
+    @DisplayName("헬스체크는 토큰 없이 200 UP (배포 후 자동 점검용)")
+    void healthCheckIsPublic() throws Exception {
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
 }
