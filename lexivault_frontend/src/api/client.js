@@ -1,8 +1,9 @@
 // 모든 API 요청이 거쳐 가는 공통 HTTP 클라이언트
 // 서버 주소, 토큰 헤더, 에러 메시지 해석, 401(로그인 필요·만료) 처리를 이 파일 한 곳에서 관리한다
 
-// 백엔드 API 기본 주소 (.env 파일에 VITE_API_BASE_URL이 있으면 그 값, 없으면 로컬 개발 서버)
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api'
+// 백엔드 API 기본 주소: 같은 주소의 /api
+// 개발: Vite 프록시가 8080으로 전달 / 운영: Nginx가 백엔드 컨테이너로 전달 (VITE_API_BASE_URL로 바꿀 수 있음)
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
 
 // localStorage에 토큰을 저장할 때 쓰는 키 이름
 export const TOKEN_KEY = 'accessToken'
@@ -30,6 +31,48 @@ export function clearAuth() {
   localStorage.removeItem(TOKEN_KEY)
   // 사용자 정보 삭제
   localStorage.removeItem(USER_KEY)
+}
+
+// 로그인·재발급 응답(LoginResponse)을 저장하는 함수: 액세스 토큰과 화면에 보여줄 사용자 정보
+// (리프레시 토큰은 HttpOnly 쿠키라 JavaScript가 다루지 않고 브라우저가 알아서 보관·전송함)
+export function saveAuth(data) {
+  // 액세스 토큰 저장 (API 요청마다 Authorization 헤더에 붙임)
+  localStorage.setItem(TOKEN_KEY, data.token)
+  // 사용자 정보 저장
+  localStorage.setItem(
+    USER_KEY,
+    JSON.stringify({ userId: data.userId, name: data.name, email: data.email }),
+  )
+}
+
+// 진행 중인 재발급 요청 (동시에 여러 API가 401을 받아도 재발급은 한 번만 보내기 위해 공유)
+let refreshPromise = null
+
+// 리프레시 토큰 쿠키로 새 액세스 토큰을 받아 저장하는 함수 → 성공하면 true, 실패하면 false
+export function refreshAccessToken() {
+  // 이미 재발급 중이면 그 결과를 같이 기다림 (같은 리프레시 토큰을 두 번 쓰면 회전 때문에 두 번째가 실패하므로)
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        // 쿠키는 같은 주소라 브라우저가 자동으로 붙여 보냄 (본문·헤더에 토큰을 넣지 않음)
+        const response = await fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST' })
+        // 401 등 실패 → 다시 로그인해야 함
+        if (!response.ok) {
+          return false
+        }
+        // 새 액세스 토큰과 사용자 정보 저장
+        saveAuth(await response.json())
+        return true
+      } catch {
+        // 네트워크 오류도 실패로 처리
+        return false
+      } finally {
+        // 끝나면 다음 재발급을 위해 비워 둠
+        refreshPromise = null
+      }
+    })()
+  }
+  return refreshPromise
 }
 
 // 서버 에러 응답(JSON)에서 화면용 메시지와 에러 코드를 꺼내는 함수
@@ -78,7 +121,8 @@ async function handleUnauthorized(code) {
 // 공통 요청 함수: 모든 API 호출은 이 함수를 사용
 // path: '/documents' 처럼 기본 주소 뒤에 붙는 경로
 // method: HTTP 방식 (기본 GET), body: 보낼 데이터, auth: 토큰을 붙일지 여부 (기본 true)
-export async function request(path, { method = 'GET', body, auth = true } = {}) {
+// retry: 401일 때 토큰 재발급 후 한 번 다시 시도할지 (재시도한 요청은 false로 호출해 무한 반복 방지)
+export async function request(path, { method = 'GET', body, auth = true, retry = true } = {}) {
   // 요청 헤더를 담을 객체
   const headers = {}
 
@@ -115,10 +159,15 @@ export async function request(path, { method = 'GET', body, auth = true } = {}) 
     // 서버가 보낸 메시지와 에러 코드 꺼내기
     const { message, code } = await parseError(response, `요청에 실패했습니다. (HTTP ${response.status})`)
 
-    // 토큰이 필요한 요청에서 401이면 로그인 화면으로 보냄
+    // 토큰이 필요한 요청에서 401이면 (액세스 토큰 만료 등)
     // (로그인 요청 자체의 401은 "비밀번호 틀림"이라 auth: false로 호출해 여기서 제외됨)
     if (response.status === 401 && auth) {
-      await handleUnauthorized(code)
+      // 리프레시 토큰으로 새 액세스 토큰을 받는 데 성공하면, 사용자 모르게 원래 요청을 한 번 다시 보냄
+      if (retry && (await refreshAccessToken())) {
+        return request(path, { method, body, auth, retry: false })
+      }
+      // 재발급도 실패 → 로그인 기간이 끝난 것이므로 "만료" 안내와 함께 로그인 화면으로
+      await handleUnauthorized('TOKEN_EXPIRED')
     }
 
     // 화면에서 처리할 수 있도록 에러 던지기

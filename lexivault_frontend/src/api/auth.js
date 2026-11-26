@@ -1,5 +1,5 @@
 // 회원가입·로그인·로그아웃 등 인증 관련 API와 로그인 상태 관리
-import { request, clearAuth, TOKEN_KEY, USER_KEY } from './client'
+import { request, clearAuth, saveAuth, USER_KEY } from './client'
 
 // 회원가입
 export async function signup({ name, email, password }) {
@@ -25,26 +25,19 @@ export async function login({ email, password }) {
     throw new Error('로그인 응답에 토큰이 없습니다.')
   }
 
-  // [리뷰:참고] localStorage 저장은 XSS가 생기면 토큰이 탈취될 수 있다는 단점이 있음. v-html을 쓰지 않는 지금 구조에선 위험이 낮고
-  // 흔한 선택이지만, README에 '왜 이 방식을 택했고 대안(HttpOnly 쿠키)은 무엇인지' 적어두면 좋은 어필 포인트.
-  // 토큰 저장 (이후 API 요청마다 client.js가 꺼내서 헤더에 붙임)
-  localStorage.setItem(TOKEN_KEY, data.token)
-  // 화면에 보여줄 사용자 정보 저장
-  localStorage.setItem(
-    USER_KEY,
-    JSON.stringify({
-      userId: data.userId,
-      name: data.name,
-      email: data.email,
-    }),
-  )
+  // 액세스 토큰(30분)과 사용자 정보 저장 / 리프레시 토큰(14일)은 서버가 HttpOnly 쿠키로 따로 줌
+  // 액세스 토큰은 수명이 짧아 탈취돼도 피해가 30분으로 제한되고, 리프레시 토큰은 JavaScript가 읽을 수 없음
+  saveAuth(data)
 
   return data
 }
 
-// 로그아웃: 저장된 토큰과 사용자 정보 삭제
+// 로그아웃: 화면의 로그인 정보를 바로 지우고, 서버에도 리프레시 토큰 폐기를 요청
 export function logout() {
+  // 먼저 지워야 이어서 로그인 화면으로 이동할 때 "아직 로그인 상태"로 보이지 않음
   clearAuth()
+  // 서버에서 리프레시 토큰 삭제 + 쿠키 삭제 (실패해도 화면 로그아웃은 이미 끝났으므로 무시)
+  return request('/auth/logout', { method: 'POST', auth: false }).catch(() => {})
 }
 
 // 저장된 사용자 정보 꺼내기

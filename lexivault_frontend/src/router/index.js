@@ -5,8 +5,8 @@ import DocumentCreate from '../views/DocumentCreate.vue'
 import LoginView from '../views/LoginView.vue'
 import SignupView from '../views/SignupView.vue'
 import DocumentDetail from '../views/DocumentDetail.vue'
-// 토큰 키 이름과 로그인 정보 삭제 함수
-import { TOKEN_KEY, clearAuth } from '../api/client'
+// 토큰 키 이름, 로그인 정보 삭제 함수, 토큰 재발급 함수
+import { TOKEN_KEY, clearAuth, refreshAccessToken } from '../api/client'
 // 토큰 만료 확인 함수
 import { isTokenExpired } from '../api/auth'
 
@@ -49,19 +49,27 @@ const router = createRouter({
 })
 
 // 화면을 이동할 때마다 실행되는 검사 (UX용 확인이며, 실제 인증 검증은 서버가 함)
-router.beforeEach((to) => {
-  // 저장된 토큰 꺼내기
-  const token = localStorage.getItem(TOKEN_KEY)
-  // 토큰이 있지만 만료되었는지 확인
-  const expired = token ? isTokenExpired(token) : false
+router.beforeEach(async (to) => {
+  // 저장된 액세스 토큰 꺼내기
+  let token = localStorage.getItem(TOKEN_KEY)
+  // 로그인 기간(리프레시 토큰)까지 끝났는지 표시
+  let expired = false
 
-  // 만료된 토큰은 미리 지워서 "로그인된 것처럼 보이는" 상태를 없앰
-  if (expired) {
-    clearAuth()
+  // 액세스 토큰(30분)이 만료됐으면 리프레시 토큰 쿠키로 조용히 재발급 시도
+  if (token && isTokenExpired(token)) {
+    if (await refreshAccessToken()) {
+      // 재발급 성공 → 새 토큰으로 계속 진행 (사용자는 로그인이 유지된 것으로 느낌)
+      token = localStorage.getItem(TOKEN_KEY)
+    } else {
+      // 재발급 실패 → 로그인 정보를 지우고 "만료" 안내와 함께 로그인 화면으로
+      clearAuth()
+      token = null
+      expired = true
+    }
   }
 
-  // 로그인이 필요한 화면인데 토큰이 없거나 만료된 경우 → 로그인 화면으로
-  if (to.meta.requiresAuth && (!token || expired)) {
+  // 로그인이 필요한 화면인데 토큰이 없는 경우 → 로그인 화면으로
+  if (to.meta.requiresAuth && !token) {
     return {
       name: 'login',
       query: {
@@ -74,7 +82,7 @@ router.beforeEach((to) => {
   }
 
   // 이미 로그인된 상태(유효한 토큰)에서 로그인·회원가입 화면으로 가면 대시보드로
-  if ((to.name === 'login' || to.name === 'signup') && token && !expired) {
+  if ((to.name === 'login' || to.name === 'signup') && token) {
     return { name: 'dashboard' }
   }
 })

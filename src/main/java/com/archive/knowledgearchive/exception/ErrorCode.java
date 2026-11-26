@@ -11,8 +11,11 @@ public enum ErrorCode {
     // 401: 토큰이 없거나 위조·손상됨
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
 
-    // 401: 토큰의 유효 시간(1시간)이 지남 → 프론트에서 "다시 로그인" 안내에 사용
+    // 401: 액세스 토큰의 유효 시간(30분)이 지남 → 프론트에서 "다시 로그인" 안내에 사용
     TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요."),
+
+    // 401: 리프레시 토큰이 없거나, 만료됐거나, 이미 쓰였거나(회전됨), 로그아웃으로 폐기됨 → 다시 로그인해야 함
+    INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요."),
 
     // 401: 이메일 또는 비밀번호 불일치 (어느 쪽이 틀렸는지는 알려주지 않음 → 가입 여부 노출 방지)
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),

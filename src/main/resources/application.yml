@@ -32,8 +32,15 @@ spring:
 jwt:
   # 토큰 서명용 비밀키 (32바이트 이상, 기본값 없음)
   secret: ${JWT_SECRET}
-  # 토큰 유효 시간 (밀리초, 기본 1시간)
-  expiration-ms: ${JWT_EXPIRATION_MS:3600000}
+  # 액세스 토큰 유효 시간 (밀리초, 기본 30분) — 짧게 두고 리프레시 토큰으로 다시 발급
+  expiration-ms: ${JWT_EXPIRATION_MS:1800000}
+  # 리프레시 토큰 유효 기간 (일, 기본 14일) — 이 기간 동안 다시 로그인하지 않아도 됨
+  refresh-expiration-days: ${JWT_REFRESH_EXPIRATION_DAYS:14}
+
+# 인증 쿠키 설정
+auth:
+  # 리프레시 토큰 쿠키를 HTTPS에서만 보낼지 (지금 서버는 HTTP라 기본 false, HTTPS 적용 후 COOKIE_SECURE=true)
+  cookie-secure: ${COOKIE_SECURE:false}
 
 # CORS: API를 호출할 수 있는 프론트 주소 (여러 개면 쉼표로 구분, SecurityConfig에서 사용)
 cors:

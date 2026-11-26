@@ -1,7 +1,6 @@
-// [리뷰:낮음] 토큰 만료 시각(expiresAt)도 함께 내려주면 프론트가 만료 시점에 맞춰 로그아웃/안내를 할 수 있음.
-
 package com.archive.knowledgearchive.dto;
 
+// 로그인·토큰 재발급 응답 (액세스 토큰과 화면에 보여줄 사용자 정보, 리프레시 토큰은 쿠키로 따로 전달)
 public record LoginResponse(
     Long userId,
     String name,
