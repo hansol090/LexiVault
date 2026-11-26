@@ -2,7 +2,7 @@
 // [리뷰] 목록 조회 / 로딩 / 에러 / 빈 상태 분기가 잘 나뉘어 있음.
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getDocuments } from '../api/documents'
+import { getDocuments, setPinned } from '../api/documents'
 import { getTags } from '../api/tags'
 import { logout, getCurrentUser } from '../api/auth'
 // Markdown 본문을 카드 미리보기용 일반 글자로 바꾸는 함수
@@ -64,6 +64,17 @@ const pageTitle = computed(() =>
   selectedTag.value ? `#${selectedTag.value} 태그 자료` : '나의 지식 라이브러리',
 )
 
+// 지금 정렬: 주소의 ?sort= 값, 없거나 모르는 값이면 최신순
+const SORT_OPTIONS = [
+  { label: '최신순', value: 'latest' },
+  { label: '오래된 순', value: 'oldest' },
+  { label: '제목순', value: 'title' },
+  { label: '최근 수정순', value: 'updated' },
+]
+const selectedSort = computed(() =>
+  SORT_OPTIONS.some((option) => option.value === route.query.sort) ? route.query.sort : 'latest',
+)
+
 const documentTypes = [
   { label: '전체 자료', value: 'ALL' },
   { label: '텍스트 자료', value: 'TEXT' },
@@ -102,6 +113,7 @@ function fetchPage(page) {
     q: searchKeyword.value,
     // 전체(ALL)면 유형 조건을 보내지 않음
     type: selectedType.value === 'ALL' ? undefined : selectedType.value,
+    sort: selectedSort.value,
     page,
     size: PAGE_SIZE,
   })
@@ -202,6 +214,24 @@ function selectType(value) {
   router.push({ name: 'dashboard', query: { ...route.query, type: value === 'ALL' ? undefined : value } })
 }
 
+// 정렬 선택: 주소의 ?sort= 만 바꿈 (최신순이면 제거) → watch가 목록을 다시 불러옴
+// replace: 정렬 변경은 뒤로 가기 기록을 남기지 않음
+function selectSort(event) {
+  const value = event.target.value
+  router.replace({ name: 'dashboard', query: { ...route.query, sort: value === 'latest' ? undefined : value } })
+}
+
+// 카드의 별 버튼: 즐겨찾기 켜기·끄기
+async function togglePin(doc) {
+  try {
+    // 서버에 반영하고, 고정 순서가 바뀌므로 목록을 첫 페이지부터 다시 불러옴
+    await setPinned(doc.id, !doc.pinned)
+    await loadDocuments()
+  } catch (error) {
+    errorMessage.value = error.message || '즐겨찾기를 바꾸지 못했습니다.'
+  }
+}
+
 // 필터(검색어·유형) 때문에 비어 보이는 건지, 정말 자료가 하나도 없는 건지 구분
 const isFiltered = computed(() =>
   Boolean(searchKeyword.value || selectedType.value !== 'ALL' || selectedTag.value),
@@ -239,7 +269,7 @@ watch(searchKeyword, (value) => {
 })
 
 // 주소의 ?tag= / ?q= / ?type= 가 바뀌면(태그 클릭, 검색, 유형 선택, 뒤로 가기 등) 첫 페이지부터 다시 불러옴
-watch([selectedTag, searchKeyword, selectedType], () => {
+watch([selectedTag, searchKeyword, selectedType, selectedSort], () => {
   loadDocuments()
 })
 
@@ -357,11 +387,23 @@ onMounted(() => {
           <button type="button" aria-label="태그 필터 해제" @click="clearTag">× 해제</button>
         </div>
 
-        <div class="type-filters">
-          <button v-for="item in documentTypes" :key="item.value" :class="{ active: selectedType === item.value }"
-            @click="selectType(item.value)">
-            {{ item.label }}
-          </button>
+        <div class="list-controls">
+          <div class="type-filters">
+            <button v-for="item in documentTypes" :key="item.value" :class="{ active: selectedType === item.value }"
+              @click="selectType(item.value)">
+              {{ item.label }}
+            </button>
+          </div>
+
+          <!-- 정렬 선택 (고정한 자료는 항상 맨 위) -->
+          <label class="sort-select">
+            <span class="sr-only">정렬</span>
+            <select :value="selectedSort" @change="selectSort">
+              <option v-for="option in SORT_OPTIONS" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+            </select>
+          </label>
         </div>
 
         <section class="stats-grid">
@@ -438,11 +480,19 @@ onMounted(() => {
           <template v-else>
           <div class="document-grid">
             <!-- tabindex + Enter: 마우스 없이 키보드(Tab → Enter)로도 상세 화면에 들어갈 수 있게 함 -->
-            <article v-for="doc in documents" :key="doc.id" class="document-card" tabindex="0"
-              @click="openDocument(doc.id)" @keydown.enter="openDocument(doc.id)">
-              <span class="document-type">
-                {{ doc.sourceUrl ? '링크 자료' : '텍스트 자료' }}
-              </span>
+            <article v-for="doc in documents" :key="doc.id" class="document-card" :class="{ pinned: doc.pinned }"
+              tabindex="0" @click="openDocument(doc.id)" @keydown.enter="openDocument(doc.id)">
+              <div class="card-top">
+                <span class="document-type">
+                  {{ doc.sourceUrl ? '링크 자료' : '텍스트 자료' }}
+                </span>
+                <!-- 즐겨찾기 별 (.stop: 카드 클릭으로 상세 화면이 열리지 않게 / .enter.stop: 키보드 Enter도 동일) -->
+                <button type="button" class="pin-button" :class="{ active: doc.pinned }"
+                  :aria-label="doc.pinned ? '고정 해제' : '맨 위에 고정'" :title="doc.pinned ? '고정 해제' : '맨 위에 고정'"
+                  @click.stop="togglePin(doc)" @keydown.enter.stop>
+                  {{ doc.pinned ? '★' : '☆' }}
+                </button>
+              </div>
 
               <h3>{{ doc.title || '제목 없는 자료' }}</h3>
 
@@ -1330,11 +1380,71 @@ kbd {
 }
 
 /* 자료 유형 필터 */
+/* 유형 필터와 정렬을 한 줄에 (좁은 화면에서는 줄바꿈) */
+.list-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0;
+}
+
 .type-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 16px 0;
+}
+
+/* 정렬 선택 상자 */
+.sort-select select {
+  padding: 8px 12px;
+  border: 1px solid #dedbe8;
+  border-radius: 20px;
+  background: white;
+  color: #514b66;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* 화면에는 안 보이지만 스크린리더는 읽는 라벨 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* 카드 윗줄: 유형 표시 + 별 버튼 */
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* 즐겨찾기 별 버튼 */
+.pin-button {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: #c9c5d8;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pin-button:hover,
+.pin-button.active {
+  color: #f2a541;
+}
+
+/* 고정한 카드는 테두리 색으로 구분 */
+.document-card.pinned {
+  border-color: #f5d9a8;
+  background: #fffdf8;
 }
 
 .type-filters button {

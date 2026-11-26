@@ -25,6 +25,7 @@ import java.util.Date;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -260,5 +261,30 @@ class DocumentApiTest {
         mockMvc.perform(get("/api/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
+    @DisplayName("PATCH /pin으로 고정하면 pinned=true로 응답하고, 값이 없으면 400")
+    void pinDocument() throws Exception {
+        long id = createDocumentAs(ownerToken, """
+                {"title": "고정할 자료", "content": "본문"}
+                """);
+
+        // 고정 → 200 + pinned true
+        mockMvc.perform(patch("/api/documents/{id}/pin", id)
+                        .header("Authorization", bearer(ownerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"pinned": true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pinned").value(true));
+
+        // pinned 값 없이 요청 → 400
+        mockMvc.perform(patch("/api/documents/{id}/pin", id)
+                        .header("Authorization", bearer(ownerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
     }
 }

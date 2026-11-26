@@ -68,7 +68,7 @@ class DocumentServiceTest {
 
     // owner의 자료 목록 첫 페이지(20개)에서 내용만 꺼내는 도우미 메서드 (태그·검색 테스트용)
     private List<DocumentResponse> list(String tag, String q) {
-        return documentService.getDocuments(owner.getId(), tag, null, q, 0, 20).content();
+        return documentService.getDocuments(owner.getId(), tag, null, q, null, 0, 20).content();
     }
 
     // 영속성 컨텍스트를 DB에 반영하고 비워서, 이후 조회가 실제 DB 데이터를 읽게 만드는 메서드
@@ -239,12 +239,12 @@ class DocumentServiceTest {
         documentService.createDocument(owner.getId(), request("링크", null, "https://spring.io", null));
 
         // when & then: 소문자로 보내도 인식
-        assertThat(documentService.getDocuments(owner.getId(), null, "link", null, 0, 20).content())
+        assertThat(documentService.getDocuments(owner.getId(), null, "link", null, null, 0, 20).content())
                 .extracting(DocumentResponse::title).containsExactly("링크");
-        assertThat(documentService.getDocuments(owner.getId(), null, "TEXT", null, 0, 20).content())
+        assertThat(documentService.getDocuments(owner.getId(), null, "TEXT", null, null, 0, 20).content())
                 .extracting(DocumentResponse::title).containsExactly("메모");
         // 잘못된 유형은 조건 없음으로 처리 → 전체
-        assertThat(documentService.getDocuments(owner.getId(), null, "VIDEO", null, 0, 20).content()).hasSize(2);
+        assertThat(documentService.getDocuments(owner.getId(), null, "VIDEO", null, null, 0, 20).content()).hasSize(2);
     }
 
     @Test
@@ -256,8 +256,8 @@ class DocumentServiceTest {
         }
 
         // when: 2개씩 첫 페이지와 마지막(세 번째) 페이지 조회
-        PageResponse<DocumentResponse> first = documentService.getDocuments(owner.getId(), null, null, null, 0, 2);
-        PageResponse<DocumentResponse> last = documentService.getDocuments(owner.getId(), null, null, null, 2, 2);
+        PageResponse<DocumentResponse> first = documentService.getDocuments(owner.getId(), null, null, null, null, 0, 2);
+        PageResponse<DocumentResponse> last = documentService.getDocuments(owner.getId(), null, null, null, null, 2, 2);
 
         // then: 첫 페이지는 2개 + 다음 있음, 마지막 페이지는 1개 + 다음 없음, 전체 개수·페이지 수 정확
         assertThat(first.content()).hasSize(2);
@@ -276,12 +276,86 @@ class DocumentServiceTest {
     @DisplayName("페이지 크기가 너무 크거나 0 이하면 1~50 사이로 보정한다")
     void pageSizeIsClamped() {
         // when: size 1000, size 0으로 요청
-        PageResponse<DocumentResponse> tooBig = documentService.getDocuments(owner.getId(), null, null, null, 0, 1000);
-        PageResponse<DocumentResponse> zero = documentService.getDocuments(owner.getId(), null, null, null, -1, 0);
+        PageResponse<DocumentResponse> tooBig = documentService.getDocuments(owner.getId(), null, null, null, null, 0, 1000);
+        PageResponse<DocumentResponse> zero = documentService.getDocuments(owner.getId(), null, null, null, null, -1, 0);
 
         // then: 최대 50, 최소 1, 음수 페이지는 0
         assertThat(tooBig.size()).isEqualTo(50);
         assertThat(zero.size()).isEqualTo(1);
         assertThat(zero.page()).isZero();
+    }
+
+    @Test
+    @DisplayName("고정한 자료는 정렬과 상관없이 맨 위, 나머지는 최신순·오래된 순·제목순으로 정렬")
+    void pinnedFirstAndSortOptions() {
+        // given: 다 → 가 → 나 순서로 등록하고 "나"를 고정
+        documentService.createDocument(owner.getId(), request("다 자료", "본문", null, null));
+        documentService.createDocument(owner.getId(), request("가 자료", "본문", null, null));
+        Long pinnedId = documentService.createDocument(owner.getId(), request("나 자료", "본문", null, null)).id();
+        documentService.changePinned(pinnedId, owner.getId(), true);
+
+        // when & then: 최신순 → 고정(나), 그다음 최근 등록(가), 가장 먼저 등록(다)
+        assertThat(documentService.getDocuments(owner.getId(), null, null, null, "latest", 0, 20).content())
+                .extracting(DocumentResponse::title).containsExactly("나 자료", "가 자료", "다 자료");
+        // 오래된 순 → 고정(나), 다, 가
+        assertThat(documentService.getDocuments(owner.getId(), null, null, null, "oldest", 0, 20).content())
+                .extracting(DocumentResponse::title).containsExactly("나 자료", "다 자료", "가 자료");
+        // 제목순 → 고정(나), 가, 다
+        assertThat(documentService.getDocuments(owner.getId(), null, null, null, "title", 0, 20).content())
+                .extracting(DocumentResponse::title).containsExactly("나 자료", "가 자료", "다 자료");
+    }
+
+    @Test
+    @DisplayName("고정한 자료끼리는 먼저 누른 순서대로 앞에 오고, 이미 고정된 자료를 다시 눌러도 순서가 바뀌지 않는다")
+    void pinnedInPinOrder() throws InterruptedException {
+        // given: A, B, C 등록
+        Long a = documentService.createDocument(owner.getId(), request("A", "본문", null, null)).id();
+        documentService.createDocument(owner.getId(), request("B", "본문", null, null));
+        Long c = documentService.createDocument(owner.getId(), request("C", "본문", null, null)).id();
+
+        // when: C를 먼저, 그다음 A를 고정 (고정 시각이 확실히 다르도록 잠깐 기다림)
+        documentService.changePinned(c, owner.getId(), true);
+        Thread.sleep(10);
+        documentService.changePinned(a, owner.getId(), true);
+        // 이미 고정된 C를 다시 고정해도 순서는 그대로여야 함
+        Thread.sleep(10);
+        documentService.changePinned(c, owner.getId(), true);
+
+        // then: 먼저 고정한 C → A → 고정 안 한 B
+        assertThat(documentService.getDocuments(owner.getId(), null, null, null, "latest", 0, 20).content())
+                .extracting(DocumentResponse::title).containsExactly("C", "A", "B");
+
+        // C를 해제하면: A → 그다음 최신순(C, B)
+        documentService.changePinned(c, owner.getId(), false);
+        assertThat(documentService.getDocuments(owner.getId(), null, null, null, "latest", 0, 20).content())
+                .extracting(DocumentResponse::title).containsExactly("A", "C", "B");
+    }
+
+    @Test
+    @DisplayName("즐겨찾기를 바꿔도 최종 수정 시각(updatedAt)은 그대로")
+    void pinDoesNotChangeUpdatedAt() {
+        // given
+        Long id = documentService.createDocument(owner.getId(), request("제목", "본문", null, null)).id();
+        flushAndClear();
+        DocumentResponse before = documentService.getDocumentById(id, owner.getId());
+
+        // when: 고정
+        documentService.changePinned(id, owner.getId(), true);
+        flushAndClear();
+
+        // then: 고정은 됐고 수정 시각은 같음
+        DocumentResponse after = documentService.getDocumentById(id, owner.getId());
+        assertThat(after.pinned()).isTrue();
+        assertThat(after.updatedAt()).isEqualTo(before.updatedAt());
+    }
+
+    @Test
+    @DisplayName("다른 사용자의 자료는 고정할 수 없다 (404)")
+    void otherUserCannotPin() {
+        Long id = documentService.createDocument(owner.getId(), request("내 자료", "본문", null, null)).id();
+
+        assertThatThrownBy(() -> documentService.changePinned(id, other.getId(), true))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.DOCUMENT_NOT_FOUND);
     }
 }

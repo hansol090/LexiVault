@@ -8,10 +8,11 @@ export function createDocument(document) {
 }
 
 // 문서 목록을 한 페이지씩 조회
-// tag: 그 태그가 붙은 문서만, q: 검색어가 포함된 문서만, type: 'TEXT' 또는 'LINK', page: 0부터 시작, size: 한 페이지 개수
+// tag: 그 태그가 붙은 문서만, q: 검색어가 포함된 문서만, type: 'TEXT' 또는 'LINK'
+// sort: 'latest'(기본) | 'oldest' | 'title' | 'updated', page: 0부터 시작, size: 한 페이지 개수
 // 예) getDocuments({ tag: 'Spring', page: 1 }) → GET /api/documents?tag=Spring&page=1&size=20
 // 응답: { content: [...], page, size, totalElements, totalPages, hasNext }
-export function getDocuments({ tag, q, type, page = 0, size = 20 } = {}) {
+export function getDocuments({ tag, q, type, sort, page = 0, size = 20 } = {}) {
   // 주소 뒤에 붙일 ?key=value 를 만드는 브라우저 기본 도구 (한글·특수문자를 자동으로 인코딩)
   const params = new URLSearchParams()
 
@@ -28,6 +29,11 @@ export function getDocuments({ tag, q, type, page = 0, size = 20 } = {}) {
   // 자료 유형이 있을 때만 추가 (전체면 생략)
   if (type) {
     params.set('type', type)
+  }
+
+  // 정렬이 기본(최신순)이 아닐 때만 추가
+  if (sort && sort !== 'latest') {
+    params.set('sort', sort)
   }
 
   // 페이지 번호와 크기는 항상 보냄
@@ -47,6 +53,11 @@ export function getDocument(id) {
 // 문서 수정
 export function updateDocument(id, document) {
   return request(`/documents/${id}`, { method: 'PUT', body: document })
+}
+
+// 즐겨찾기(상단 고정) 켜기·끄기 → 바뀐 문서 반환 (최종 수정 시각은 바뀌지 않음)
+export function setPinned(id, pinned) {
+  return request(`/documents/${id}/pin`, { method: 'PATCH', body: { pinned } })
 }
 
 // 문서 삭제 (성공 시 204, 본문 없음)

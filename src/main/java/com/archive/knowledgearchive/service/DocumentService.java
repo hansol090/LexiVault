@@ -16,9 +16,11 @@ import com.archive.knowledgearchive.repository.UserRepository;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -81,9 +83,10 @@ public class DocumentService {
 
     // 사용자별 문서 목록을 한 페이지씩 조회 (최신순)
     // tag: 그 태그가 붙은 문서만 / type: TEXT(본문 자료) 또는 LINK(링크 자료)만 / q: 검색어가 포함된 문서만
+    // sort: latest(최신순, 기본) / oldest(오래된 순) / title(제목순) / updated(최근 수정순)
     // page: 0부터 시작하는 페이지 번호, size: 한 페이지 개수
     public PageResponse<DocumentResponse> getDocuments(
-            Long userId, String tag, String type, String q, int page, int size) {
+            Long userId, String tag, String type, String q, String sort, int page, int size) {
         // 태그 조건: 비교용 이름(맨 앞 # 제거 + 소문자)으로 바꾸고, 없으면 ''
         String normalizedTag = (tag == null || tag.isBlank())
                 ? ""
@@ -110,7 +113,8 @@ public class DocumentService {
 
         // 조건 + 페이지 정보로 조회 (이번 페이지 데이터 + 전체 개수)
         Page<Document> result = documentRepository.search(
-                userId, normalizedTag, normalizedType, keyword, pattern, PageRequest.of(safePage, safeSize));
+                userId, normalizedTag, normalizedType, keyword, pattern,
+                PageRequest.of(safePage, safeSize, toSort(sort)));
 
         // 응답 DTO로 변환 (각 문서의 태그는 batch fetch로 한 번에 조회됨)
         return PageResponse.from(result, DocumentResponse::from);
@@ -123,6 +127,47 @@ public class DocumentService {
     }
 
     // 문서 수정
+    // 즐겨찾기(상단 고정) 변경 — 내용 수정이 아니므로 updatedAt은 바뀌지 않음
+    @Transactional
+    public DocumentResponse changePinned(Long id, Long userId, boolean pinned) {
+        // 내 문서인지 확인 (없거나 남의 문서면 404)
+        Document document = findMyDocument(id, userId);
+
+        // 이미 원하는 상태면 그대로 반환 (이미 고정된 자료를 다시 눌러도 고정 순서가 바뀌지 않게)
+        if (document.isPinned() == pinned) {
+            return DocumentResponse.from(document);
+        }
+
+        // 고정이면 지금 시각을 기록(= 고정한 순서의 맨 뒤), 해제면 비움
+        if (pinned) {
+            documentRepository.pin(id, userId, LocalDateTime.now());
+        } else {
+            documentRepository.unpin(id, userId);
+        }
+
+        // 바뀐 값을 DB에서 다시 읽어 응답
+        return DocumentResponse.from(findMyDocument(id, userId));
+    }
+
+    // 정렬 이름 → 스프링 Sort 객체
+    // 항상 "고정한 자료를 고정한 순서대로" 먼저 (pinnedAt 오름차순, null인 고정 안 한 자료는 뒤로)
+    // 마지막엔 id로 순서를 고정해 페이지 사이 중복·누락을 막음
+    private Sort toSort(String sort) {
+        String key = (sort == null) ? "" : sort.trim().toLowerCase(Locale.ROOT);
+        Sort order = switch (key) {
+            // 오래된 순
+            case "oldest" -> Sort.by(Sort.Direction.ASC, "createdAt").and(Sort.by(Sort.Direction.ASC, "id"));
+            // 제목 가나다순
+            case "title" -> Sort.by(Sort.Direction.ASC, "title").and(Sort.by(Sort.Direction.DESC, "id"));
+            // 최근 수정순
+            case "updated" -> Sort.by(Sort.Direction.DESC, "updatedAt").and(Sort.by(Sort.Direction.DESC, "id"));
+            // 기본: 최신 등록순 (알 수 없는 값도 여기로)
+            default -> Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"));
+        };
+        // pinnedAt 오름차순: 먼저 고정한 자료가 앞 (PostgreSQL은 오름차순에서 null을 맨 뒤에 둠)
+        return Sort.by(Sort.Direction.ASC, "pinnedAt").and(order);
+    }
+
     @Transactional
     public DocumentResponse updateDocument(Long id, Long userId, DocumentRequest request) {
         // 수정할 내 문서 찾기 (없거나 남의 문서면 404)

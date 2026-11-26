@@ -4,9 +4,11 @@ import com.archive.knowledgearchive.entity.Document;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 public interface DocumentRepository
@@ -39,12 +41,12 @@ public interface DocumentRepository
                    ))
             """;
 
-    // 조건에 맞는 내 문서를 한 페이지만 조회 (최신순)
-    // - value: 이번 페이지 데이터 조회 (Pageable의 page·size로 limit/offset이 자동으로 붙음)
+    // 조건에 맞는 내 문서를 한 페이지만 조회
+    // - value: 이번 페이지 데이터 조회 (Pageable의 page·size로 limit/offset, sort로 order by가 자동으로 붙음)
     // - countQuery: 전체 개수 조회 (전체 페이지 수 계산용, 같은 조건 사용)
-    // - 정렬에 id를 함께 넣은 이유: 등록 시각이 같은 문서가 있으면 페이지마다 순서가 달라져 중복·누락이 생길 수 있음
+    // - 정렬은 서비스가 Pageable에 담아 전달 (고정 자료 먼저 → 선택한 정렬 → 마지막에 id로 순서 고정)
     // (각 문서의 태그는 default_batch_fetch_size 설정으로 IN 조건 한 번에 함께 조회됨 → fetch join이 없어 페이징이 DB에서 정상 처리됨)
-    @Query(value = "select d from Document d " + SEARCH_CONDITION + " order by d.createdAt desc, d.id desc",
+    @Query(value = "select d from Document d " + SEARCH_CONDITION,
             countQuery = "select count(d) from Document d " + SEARCH_CONDITION)
     Page<Document> search(
             @Param("userId") Long userId,
@@ -53,6 +55,20 @@ public interface DocumentRepository
             @Param("keyword") String keyword,
             @Param("pattern") String pattern,
             Pageable pageable);
+
+    // 즐겨찾기 고정/해제는 고정 시각만 바꾸는 UPDATE 쿼리로 실행 → 바뀐 행 수 반환
+    // 엔티티를 고쳐 변경 감지로 저장하면 @PreUpdate가 돌아 "최종 수정 시각"까지 바뀌므로, 쿼리로 직접 실행해 수정 시각은 그대로 둠
+    // clearAutomatically: 실행 후 영속성 컨텍스트를 비워 이후 조회가 바뀐 값을 DB에서 다시 읽게 함
+
+    // 고정: 고정 시각을 지금으로 기록
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Document d set d.pinnedAt = :pinnedAt where d.id = :id and d.user.id = :userId")
+    int pin(@Param("id") Long id, @Param("userId") Long userId, @Param("pinnedAt") LocalDateTime pinnedAt);
+
+    // 해제: 고정 시각을 비움 (null 파라미터 대신 쿼리에 null을 직접 써서 PostgreSQL 타입 추론 문제를 피함)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Document d set d.pinnedAt = null where d.id = :id and d.user.id = :userId")
+    int unpin(@Param("id") Long id, @Param("userId") Long userId);
 
     // 특정 사용자의 문서 한 건 조회
     Optional<Document> findByIdAndUser_Id(

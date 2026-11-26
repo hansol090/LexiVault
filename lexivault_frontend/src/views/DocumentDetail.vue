@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getDocument, updateDocument, deleteDocument } from '../api/documents'
+import { getDocument, updateDocument, deleteDocument, setPinned } from '../api/documents'
 // 태그 입력 공통 컴포넌트
 import TagInput from '@/components/TagInput.vue'
 // Markdown 작성기(수정 모드)와 Markdown 표시(보기 모드)
@@ -116,6 +116,16 @@ async function saveDocument() {
         errorMessage.value = error.message || '자료 수정에 실패했습니다.'
     } finally {
         isSaving.value = false
+    }
+}
+
+// 즐겨찾기(상단 고정) 켜기·끄기 — 응답으로 받은 문서로 화면 갱신 (수정 시각은 그대로)
+async function togglePin() {
+    errorMessage.value = ''
+    try {
+        doc.value = await setPinned(doc.value.id, !doc.value.pinned)
+    } catch (error) {
+        errorMessage.value = error.message || '즐겨찾기를 바꾸지 못했습니다.'
     }
 }
 
@@ -240,6 +250,10 @@ watch(
                     <button class="primary-button" @click="startEditing">
                         수정
                     </button>
+                    <!-- 즐겨찾기: 고정한 자료는 대시보드 맨 위에 보임 -->
+                    <button class="pin-toggle" :class="{ active: doc.pinned }" @click="togglePin">
+                        {{ doc.pinned ? '★ 고정됨' : '☆ 맨 위에 고정' }}
+                    </button>
                     <!-- 삭제 중에는 버튼을 막아 중복 요청 방지 -->
                     <button class="delete-button" :disabled="isDeleting" @click="removeDocument">
                         {{ isDeleting ? '삭제 중...' : '삭제' }}
@@ -357,6 +371,22 @@ watch(
 
 .delete-button {
     background: #d94c5c;
+}
+
+/* 즐겨찾기 버튼 (테두리형) */
+.pin-toggle {
+    padding: 11px 18px;
+    border: 1px solid #e6dfc9;
+    border-radius: 8px;
+    background: white;
+    color: #8a7a52;
+    cursor: pointer;
+}
+
+.pin-toggle.active {
+    border-color: #f2a541;
+    background: #fff7e8;
+    color: #b7791f;
 }
 
 button:disabled {

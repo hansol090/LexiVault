@@ -6,6 +6,7 @@ package com.archive.knowledgearchive.controller;
 import com.archive.knowledgearchive.dto.DocumentRequest;
 import com.archive.knowledgearchive.dto.DocumentResponse;
 import com.archive.knowledgearchive.dto.PageResponse;
+import com.archive.knowledgearchive.dto.PinRequest;
 import com.archive.knowledgearchive.service.DocumentService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -68,6 +69,9 @@ public class DocumentController {
             // 주소의 ?type= 값: TEXT(본문 자료) 또는 LINK(링크 자료), 없으면 전체
             @Parameter(description = "자료 유형: TEXT 또는 LINK")
             @RequestParam(value = "type", required = false) String type,
+            // 주소의 ?sort= 값 (없으면 최신순)
+            @Parameter(description = "정렬: latest(최신순, 기본) / oldest(오래된 순) / title(제목순) / updated(최근 수정순). 고정한 자료는 항상 먼저")
+            @RequestParam(value = "sort", defaultValue = "latest") String sort,
             // 주소의 ?page= 값 (0부터 시작, 없으면 첫 페이지)
             @Parameter(description = "페이지 번호 (0부터 시작)")
             @RequestParam(value = "page", defaultValue = "0") int page,
@@ -75,7 +79,7 @@ public class DocumentController {
             @Parameter(description = "한 페이지 개수 (최대 50)")
             @RequestParam(value = "size", defaultValue = "20") int size) {
 
-        return documentService.getDocuments(userId, tag, type, q, page, size);
+        return documentService.getDocuments(userId, tag, type, q, sort, page, size);
     }
 
     // 본인의 문서 상세 조회
@@ -100,6 +104,16 @@ public class DocumentController {
 
         // 수정된 문서를 200 OK로 응답 (없으면 서비스에서 404 예외)
         return documentService.updateDocument(id, userId, request);
+    }
+
+    // 즐겨찾기(상단 고정) 켜기·끄기
+    @Operation(summary = "자료 고정/해제", description = "{\"pinned\": true}면 목록 맨 위에 고정합니다. 최종 수정 시각은 바뀌지 않습니다.")
+    @PatchMapping("/{id}/pin")
+    public DocumentResponse changePinned(
+            @PathVariable("id") Long id,
+            @Valid @RequestBody PinRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return documentService.changePinned(id, userId, request.pinned());
     }
 
     // 본인의 문서 삭제

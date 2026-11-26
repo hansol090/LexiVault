@@ -45,7 +45,8 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(allowedOrigins);
 
         configuration.setAllowedMethods(
-                List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+                // PATCH: 일부만 바꾸는 요청 (예: 즐겨찾기 고정 PATCH /api/documents/{id}/pin)
+                List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 
         configuration.setAllowedHeaders(
                 List.of("*"));

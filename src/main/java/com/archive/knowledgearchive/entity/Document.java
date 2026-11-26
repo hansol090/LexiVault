@@ -1,5 +1,3 @@
-// [리뷰] 생성/수정 시간을 @PrePersist/@PreUpdate로 관리하는 방식 좋음.
-
 package com.archive.knowledgearchive.entity;
 
 import jakarta.persistence.*;
@@ -23,6 +21,11 @@ public class Document {
 
     @Column(name = "source_url", length = 2048)
     private String sourceUrl;
+
+    // 즐겨찾기(상단 고정)한 시각: null이면 고정 안 함
+    // true/false 대신 시각을 저장해서, 고정한 자료끼리는 "누른 순서대로" 정렬할 수 있음
+    @Column(name = "pinned_at")
+    private LocalDateTime pinnedAt;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
@@ -111,6 +114,15 @@ public class Document {
 
     public Long getId() {
         return id;
+    }
+
+    // 고정 여부 (고정한 시각이 있으면 고정된 것)
+    public boolean isPinned() {
+        return pinnedAt != null;
+    }
+
+    public LocalDateTime getPinnedAt() {
+        return pinnedAt;
     }
 
     public String getTitle() {

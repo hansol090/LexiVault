@@ -17,6 +17,10 @@ public record DocumentResponse(
         String content,
         // 출처 URL (없으면 null)
         String sourceUrl,
+        // 즐겨찾기(상단 고정) 여부
+        boolean pinned,
+        // 고정한 시각 (고정 안 했으면 null)
+        LocalDateTime pinnedAt,
         // 태그 이름 목록 (붙인 순서대로, 예: ["Spring", "JPA"])
         List<String> tags,
         // 등록 시각
@@ -31,6 +35,8 @@ public record DocumentResponse(
                 document.getTitle(),
                 document.getContent(),
                 document.getSourceUrl(),
+                document.isPinned(),
+                document.getPinnedAt(),
                 // 연결된 태그 엔티티에서 화면용 이름만 꺼냄
                 document.getTags().stream()
                         .map(Tag::getName)
