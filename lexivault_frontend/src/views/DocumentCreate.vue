@@ -1,16 +1,16 @@
 <script setup>
-// [리뷰] 클라이언트 검증(제목/본문/URL 형식)과 저장 중 버튼 비활성화가 잘 되어 있음.
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { createDocument } from '@/api/documents'
 // 태그 입력 공통 컴포넌트
 import TagInput from '@/components/TagInput.vue'
+// Markdown 작성 컴포넌트 (작성/미리보기 탭 + 서식 버튼)
+import MarkdownEditor from '@/components/MarkdownEditor.vue'
 // 이전 화면(태그 필터 등)을 유지한 채 돌아가는 함수
 import { goBackOr } from '@/utils/navigation'
 
 const router = useRouter()
 
-// [리뷰:낮음] 이 파일만 들여쓰기가 4칸(다른 파일은 2칸). .prettierrc가 있으니 npm run format 으로 통일 권장.
 // 입력 폼 값
 const form = ref({
     // 자료 제목
@@ -138,8 +138,6 @@ async function submitForm() {
                     <select id="type" v-model="form.type">
                         <option value="TEXT">텍스트 메모</option>
                         <option value="URL">웹 링크</option>
-                        <!-- 아직 저장 형식이 구분되지 않아 선택할 수 없게 막아 둔 옵션 -->
-                        <option value="MARKDOWN" disabled>Markdown (준비 중)</option>
                     </select>
                 </div>
 
@@ -156,7 +154,9 @@ async function submitForm() {
                         <label for="content">{{ contentLabel }} <span v-if="!isLink">*</span></label>
                         <span class="character-count">{{ form.content.length }}자</span>
                     </div>
-                    <textarea id="content" v-model="form.content" rows="9" :placeholder="contentPlaceholder"></textarea>
+                    <!-- Markdown 작성기: form.content와 양방향 연결 (텍스트·링크 자료 모두 본문은 Markdown 지원) -->
+                    <MarkdownEditor v-model="form.content" input-id="content" :rows="9"
+                        :placeholder="contentPlaceholder" />
                 </div>
 
                 <div class="form-section">

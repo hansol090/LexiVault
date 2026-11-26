@@ -1,10 +1,12 @@
 <script setup>
-// [리뷰] 상세/수정/삭제를 한 화면에서 처리하고, 수정 취소 시 원래 값으로 되돌리는 처리까지 잘 되어 있음.
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getDocument, updateDocument, deleteDocument } from '../api/documents'
 // 태그 입력 공통 컴포넌트
 import TagInput from '@/components/TagInput.vue'
+// Markdown 작성기(수정 모드)와 Markdown 표시(보기 모드)
+import MarkdownEditor from '@/components/MarkdownEditor.vue'
+import MarkdownView from '@/components/MarkdownView.vue'
 // 이전 화면(태그 필터 등)을 유지한 채 돌아가는 함수
 import { goBackOr } from '@/utils/navigation'
 
@@ -186,7 +188,8 @@ watch(
                     placeholder="https://... (비워 두면 텍스트 자료)" />
 
                 <label for="content">본문</label>
-                <textarea id="content" v-model="editForm.content" rows="12" />
+                <!-- Markdown 작성기 (작성/미리보기 탭) -->
+                <MarkdownEditor v-model="editForm.content" input-id="content" :rows="12" />
 
                 <label for="tags">태그</label>
                 <!-- 공통 태그 입력 컴포넌트: editForm.tags 배열과 양방향 연결 -->
@@ -222,9 +225,8 @@ watch(
                     </a>
                 </p>
 
-                <p class="document-content">
-                    {{ doc.content || '본문이 없습니다.' }}
-                </p>
+                <!-- 본문을 Markdown 서식으로 표시 (DOMPurify로 정화한 HTML) -->
+                <MarkdownView class="document-content" :source="doc.content" />
 
                 <!-- 등록일, 그리고 수정된 적이 있으면 최종 수정일도 함께 표시 -->
                 <p v-if="doc.createdAt" class="date">
@@ -318,7 +320,6 @@ watch(
 }
 
 .document-content {
-    white-space: pre-wrap;
     overflow-wrap: anywhere;
     line-height: 1.8;
     margin: 24px 0;

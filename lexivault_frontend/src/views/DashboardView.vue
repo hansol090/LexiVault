@@ -5,6 +5,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { getDocuments } from '../api/documents'
 import { getTags } from '../api/tags'
 import { logout, getCurrentUser } from '../api/auth'
+// Markdown 본문을 카드 미리보기용 일반 글자로 바꾸는 함수
+import { markdownToPlainText } from '@/utils/markdown'
 
 const route = useRoute()
 const router = useRouter()
@@ -444,7 +446,8 @@ onMounted(() => {
 
               <h3>{{ doc.title || '제목 없는 자료' }}</h3>
 
-              <p>{{ doc.content || doc.sourceUrl || '저장된 자료입니다.' }}</p>
+              <!-- 본문 미리보기: Markdown 기호(#, ** 등)를 뺀 글자만 -->
+              <p>{{ markdownToPlainText(doc.content) || doc.sourceUrl || '저장된 자료입니다.' }}</p>
 
               <!-- 태그는 3개까지만 보여주고 나머지는 +개수로 표시 (카드가 너무 길어지지 않도록) -->
               <div v-if="doc.tags?.length" class="card-tags">
