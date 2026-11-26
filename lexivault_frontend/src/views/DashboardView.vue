@@ -3,7 +3,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getDocuments, setPinned } from '../api/documents'
-import { getTags } from '../api/tags'
+import { getTags, renameTag, deleteTag } from '../api/tags'
 import { logout, getCurrentUser } from '../api/auth'
 // Markdown 본문을 카드 미리보기용 일반 글자로 바꾸는 함수
 import { markdownToPlainText } from '@/utils/markdown'
@@ -194,6 +194,89 @@ async function loadTags() {
   }
 }
 
+// ===== 태그 관리 (이름 변경·합치기·삭제) =====
+// 입력칸이 화면에 나타나면 바로 커서를 넣는 디렉티브 (v-focus, autofocus는 처음 로드 때만 동작)
+const vFocus = { mounted: (el) => el.focus() }
+// 관리 모드 여부 (켜면 태그 옆에 수정·삭제 버튼이 보이고, 눌러도 필터가 걸리지 않음)
+const isManagingTags = ref(false)
+// 지금 이름을 고치고 있는 태그 ID (없으면 null)
+const editingTagId = ref(null)
+// 이름 입력칸에 들어 있는 글자
+const editingTagName = ref('')
+// 저장·삭제 요청 중인지 (중복 클릭 방지)
+const isTagBusy = ref(false)
+
+// 관리 모드 켜기/끄기 (끌 때 편집 중이던 것도 취소)
+function toggleTagManage() {
+  isManagingTags.value = !isManagingTags.value
+  cancelTagEdit()
+}
+
+// 이름 수정 시작: 입력칸에 지금 이름을 채움
+function startTagEdit(tag) {
+  editingTagId.value = tag.id
+  editingTagName.value = tag.name
+}
+
+// 이름 수정 취소 (Esc)
+function cancelTagEdit() {
+  editingTagId.value = null
+  editingTagName.value = ''
+}
+
+// 태그 변경 뒤 공통 처리: 사이드바 태그 목록 + 자료 목록(카드의 태그 표시)을 새로 불러옴
+// 선택 중이던 태그가 바뀌었으면 주소의 ?tag= 를 바꾸고, 그러면 watch가 자료 목록을 다시 불러옴
+async function afterTagChange(oldName, newName) {
+  await loadTags()
+  if (selectedTag.value === oldName) {
+    router.replace({ name: 'dashboard', query: { ...route.query, tag: newName || undefined } })
+  } else {
+    loadDocuments()
+  }
+}
+
+// 이름 저장 (Enter 또는 저장 버튼)
+async function saveTagEdit(tag) {
+  // 앞의 '#'과 공백 제거 (서버와 같은 규칙)
+  const name = editingTagName.value.trim().replace(/^#/, '').trim()
+  // 비었거나 그대로면 저장하지 않고 닫기
+  if (!name || name === tag.name) {
+    cancelTagEdit()
+    return
+  }
+  // 대소문자 무시하고 같은 이름의 "다른" 태그가 있으면 합쳐진다는 걸 먼저 확인
+  const target = tags.value.find((t) => t.id !== tag.id && t.name.toLowerCase() === name.toLowerCase())
+  if (target && !window.confirm(`#${target.name} 태그가 이미 있어요. #${tag.name} 태그를 여기에 합칠까요?`)) {
+    return
+  }
+  isTagBusy.value = true
+  try {
+    const result = await renameTag(tag.id, name)
+    cancelTagEdit()
+    await afterTagChange(tag.name, result.name)
+  } catch (error) {
+    errorMessage.value = error.message || '태그 이름을 바꾸지 못했습니다.'
+  } finally {
+    isTagBusy.value = false
+  }
+}
+
+// 태그 삭제 (자료는 그대로 남음)
+async function removeTag(tag) {
+  if (!window.confirm(`#${tag.name} 태그를 삭제할까요?\n자료 ${tag.documentCount}개에서 이 태그만 떨어지고, 자료는 지워지지 않아요.`)) {
+    return
+  }
+  isTagBusy.value = true
+  try {
+    await deleteTag(tag.id)
+    await afterTagChange(tag.name, null)
+  } catch (error) {
+    errorMessage.value = error.message || '태그를 삭제하지 못했습니다.'
+  } finally {
+    isTagBusy.value = false
+  }
+}
+
 // 태그 선택: 주소의 ?tag= 만 바꾸고 검색어(?q=)는 유지 → 아래 watch가 목록을 다시 불러옴
 function selectTag(name) {
   router.push({ name: 'dashboard', query: { ...route.query, tag: name } })
@@ -305,17 +388,43 @@ onMounted(() => {
         </button>
       </nav>
 
-      <div class="workspace-label tag-label">TAGS</div>
+      <!-- TAGS 라벨 + 관리 모드 전환 버튼 (태그가 있을 때만) -->
+      <div class="workspace-label tag-label">
+        <span>TAGS</span>
+        <button v-if="tags.length" type="button" class="tag-manage-toggle" @click="toggleTagManage">
+          {{ isManagingTags ? '완료' : '관리' }}
+        </button>
+      </div>
 
       <!-- 내 태그 목록: 누르면 그 태그 자료만 보기 (많이 쓴 태그 순) -->
       <nav class="navigation tag-navigation" aria-label="태그 목록">
-        <button v-for="tag in tags" :key="tag.id" class="nav-item" :class="{ active: selectedTag === tag.name }"
-          @click="selectTag(tag.name)">
-          <span class="nav-icon">#</span>
-          <span class="nav-label">{{ tag.name }}</span>
-          <!-- 이 태그가 붙은 자료 수 -->
-          <span class="nav-count">{{ tag.documentCount }}</span>
-        </button>
+        <template v-for="tag in tags" :key="tag.id">
+          <!-- 관리 모드: 이름 수정 입력칸 (Enter 저장, Esc 취소) -->
+          <form v-if="isManagingTags && editingTagId === tag.id" class="tag-edit-row" @submit.prevent="saveTagEdit(tag)">
+            <input v-model="editingTagName" class="tag-edit-input" maxlength="31" aria-label="새 태그 이름" v-focus
+              :disabled="isTagBusy" @keydown.esc="cancelTagEdit" />
+            <button type="submit" class="tag-action" :disabled="isTagBusy" title="저장">✓</button>
+            <button type="button" class="tag-action" :disabled="isTagBusy" title="취소" @click="cancelTagEdit">✕</button>
+          </form>
+
+          <!-- 관리 모드: 이름 + 수정·삭제 버튼 -->
+          <div v-else-if="isManagingTags" class="nav-item tag-manage-row">
+            <span class="nav-icon">#</span>
+            <span class="nav-label">{{ tag.name }}</span>
+            <button type="button" class="tag-action" :disabled="isTagBusy" :aria-label="`${tag.name} 이름 변경`"
+              @click="startTagEdit(tag)">✎</button>
+            <button type="button" class="tag-action danger" :disabled="isTagBusy" :aria-label="`${tag.name} 삭제`"
+              @click="removeTag(tag)">🗑</button>
+          </div>
+
+          <!-- 보통 모드: 누르면 그 태그로 필터 -->
+          <button v-else class="nav-item" :class="{ active: selectedTag === tag.name }" @click="selectTag(tag.name)">
+            <span class="nav-icon">#</span>
+            <span class="nav-label">{{ tag.name }}</span>
+            <!-- 이 태그가 붙은 자료 수 -->
+            <span class="nav-count">{{ tag.documentCount }}</span>
+          </button>
+        </template>
         <!-- 태그가 하나도 없을 때 안내 -->
         <p v-if="!tags.length" class="tag-empty">자료에 태그를 붙이면 여기에 모여요.</p>
       </nav>
@@ -657,6 +766,94 @@ onMounted(() => {
   color: #8f8ca3;
   font-size: 10px;
   font-weight: 600;
+}
+
+/* TAGS 라벨: 오른쪽에 관리 버튼 */
+.tag-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 6px;
+}
+
+/* 관리/완료 전환 버튼 */
+.tag-manage-toggle {
+  padding: 2px 8px;
+  border: 1px solid #e4e1f2;
+  border-radius: 6px;
+  background: #fff;
+  color: #7865df;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.tag-manage-toggle:hover {
+  background: #f0edff;
+}
+
+/* 관리 모드의 태그 줄 (눌러도 필터가 걸리지 않으므로 hover 강조 없음) */
+.tag-manage-row {
+  gap: 8px;
+  padding: 8px 8px 8px 13px;
+  cursor: default;
+}
+
+.tag-manage-row:hover {
+  background: transparent;
+  color: #77758c;
+}
+
+/* 수정·삭제·저장·취소 작은 버튼 */
+.tag-action {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #8f8ca3;
+  font-size: 12px;
+}
+
+.tag-action:hover:not(:disabled) {
+  background: #f0edff;
+  color: #6550db;
+}
+
+.tag-action.danger:hover:not(:disabled) {
+  background: #fdecec;
+  color: #d64545;
+}
+
+.tag-action:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+/* 이름 수정 줄 */
+.tag-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+}
+
+/* 이름 입력칸 */
+.tag-edit-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #c9c0f5;
+  border-radius: 7px;
+  font-size: 12px;
+  outline: none;
+}
+
+.tag-edit-input:focus {
+  border-color: #7865df;
+  box-shadow: 0 0 0 3px #7865df22;
 }
 
 /* 태그가 없을 때 안내 문구 */

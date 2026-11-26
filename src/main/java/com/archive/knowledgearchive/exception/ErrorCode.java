@@ -26,6 +26,9 @@ public enum ErrorCode {
     // 404: 문서가 없거나 다른 사용자의 문서임 (존재 여부를 숨기기 위해 403 대신 404)
     DOCUMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "자료를 찾을 수 없습니다."),
 
+    // 404: 태그가 없거나 다른 사용자의 태그임
+    TAG_NOT_FOUND(HttpStatus.NOT_FOUND, "태그를 찾을 수 없습니다."),
+
     // 404: 존재하지 않는 API 주소로 요청
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 주소를 찾을 수 없습니다."),
 

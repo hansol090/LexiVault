@@ -63,6 +63,12 @@ public class Tag {
         return name.trim().toLowerCase(Locale.ROOT);
     }
 
+    // 태그 이름 변경: 표시용 이름과 비교용 이름을 함께 바꿈 (변경 감지로 UPDATE)
+    public void rename(String newName) {
+        this.name = newName.trim();
+        this.normalizedName = normalize(newName);
+    }
+
     // DB에 처음 저장되기 직전에 생성 시각 기록
     @PrePersist
     protected void onCreate() {
