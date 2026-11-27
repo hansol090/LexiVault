@@ -78,12 +78,13 @@ public class PageFetcher {
 
             try (InputStream body = response.body()) {
                 if (status >= 400) {
-                    throw new LinkFetchException("페이지가 응답하지 않아요 (HTTP " + status + ").");
+                    throw new LinkFetchException("페이지가 응답하지 않아요 (HTTP " + status + ").", reasonOf(status));
                 }
                 // HTML만 처리 (PDF·이미지·동영상은 미리보기를 만들지 않음)
                 String contentType = response.headers().firstValue("Content-Type").orElse("");
                 if (!isHtml(contentType)) {
-                    throw new LinkFetchException("HTML 페이지가 아니라서 미리보기를 만들 수 없어요.");
+                    throw new LinkFetchException("HTML 페이지가 아니라서 미리보기를 만들 수 없어요.",
+                            LinkFetchException.Reason.NOT_HTML);
                 }
                 // 최대 2MB까지만 읽기
                 byte[] bytes = body.readNBytes(MAX_BYTES);
@@ -92,10 +93,10 @@ public class PageFetcher {
                         new ByteArrayInputStream(bytes), charsetOf(contentType), uri.toString());
                 return new FetchedPage(uri.toString(), status, html);
             } catch (IOException e) {
-                throw new LinkFetchException("페이지 내용을 읽지 못했어요.");
+                throw new LinkFetchException("페이지 내용을 읽지 못했어요.", LinkFetchException.Reason.UNREACHABLE);
             }
         }
-        throw new LinkFetchException("리다이렉트가 너무 많아요.");
+        throw new LinkFetchException("리다이렉트가 너무 많아요.", LinkFetchException.Reason.UNREACHABLE);
     }
 
     // HTTP GET 요청 (네트워크 오류를 사용자용 메시지로 변환)
@@ -110,14 +111,23 @@ public class PageFetcher {
         try {
             return httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
         } catch (HttpTimeoutException e) {
-            throw new LinkFetchException("사이트 응답이 너무 느려요.");
+            throw new LinkFetchException("사이트 응답이 너무 느려요.", LinkFetchException.Reason.UNREACHABLE);
         } catch (IOException e) {
-            throw new LinkFetchException("사이트에 연결하지 못했어요.");
+            throw new LinkFetchException("사이트에 연결하지 못했어요.", LinkFetchException.Reason.UNREACHABLE);
         } catch (InterruptedException e) {
             // 스레드 중단 신호를 지우지 않고 되살려 둠
             Thread.currentThread().interrupt();
             throw new LinkFetchException("가져오기가 중단됐어요.");
         }
+    }
+
+    // HTTP 오류 코드 → 실패 종류
+    // 404·410(없음), 5xx(서버 오류)는 깨진 링크 신호 / 401·403·429 등은 로봇을 막은 것일 수 있어 살아 있는 것으로 봄
+    static LinkFetchException.Reason reasonOf(int status) {
+        if (status == 404 || status == 410 || status >= 500) {
+            return LinkFetchException.Reason.UNREACHABLE;
+        }
+        return LinkFetchException.Reason.RESTRICTED;
     }
 
     // HTML 응답인지

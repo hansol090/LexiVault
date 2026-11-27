@@ -32,9 +32,9 @@ const searchInput = ref(searchKeyword.value)
 // 입력이 멈출 때까지 기다리기 위한 타이머 (디바운스)
 let searchTimer = null
 
-// 지금 선택된 자료 유형: 주소의 ?type= 값(TEXT·LINK), 없으면 전체(ALL)
+// 지금 선택된 자료 유형: 주소의 ?type= 값(TEXT·LINK·BROKEN), 없으면 전체(ALL)
 const selectedType = computed(() =>
-  route.query.type === 'TEXT' || route.query.type === 'LINK' ? route.query.type : 'ALL',
+  ['TEXT', 'LINK', 'BROKEN'].includes(route.query.type) ? route.query.type : 'ALL',
 )
 // 지금까지 불러온 자료 목록 ("더 보기"를 누르면 뒤에 이어 붙음)
 const documents = ref([])
@@ -80,6 +80,8 @@ const documentTypes = [
   { label: '전체 자료', value: 'ALL' },
   { label: '텍스트 자료', value: 'TEXT' },
   { label: '링크 자료', value: 'LINK' },
+  // 매일 새벽 검사에서 연속으로 열리지 않은 링크
+  { label: '깨진 링크', value: 'BROKEN' },
 ]
 
 // 지금 화면에 불러온 문서 기준 통계
@@ -624,6 +626,8 @@ onMounted(() => {
               <div class="card-top">
                 <span class="document-type">
                   {{ doc.sourceUrl ? '링크 자료' : '텍스트 자료' }}
+                  <!-- 깨진 링크 표시 (원문이 열리지 않음, 보관본은 상세 화면에서) -->
+                  <span v-if="doc.brokenLink" class="broken-badge" title="원문 링크가 열리지 않아요">깨진 링크</span>
                 </span>
                 <!-- 즐겨찾기 별 (.stop: 카드 클릭으로 상세 화면이 열리지 않게 / .enter.stop: 키보드 Enter도 동일) -->
                 <button type="button" class="pin-button" :class="{ active: doc.pinned }"
@@ -1675,6 +1679,17 @@ kbd {
 }
 
 /* 고정한 카드는 테두리 색으로 구분 */
+/* 깨진 링크 표시 */
+.broken-badge {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: #fdecec;
+  color: #c0392b;
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .document-card.pinned {
   border-color: #f5d9a8;
   background: #fffdf8;

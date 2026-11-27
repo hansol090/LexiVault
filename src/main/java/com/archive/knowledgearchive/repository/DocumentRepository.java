@@ -17,7 +17,7 @@ public interface DocumentRepository
 
     // 내 문서 검색 조건 (목록 조회와 개수 조회에서 똑같이 쓰도록 상수로 분리)
     // - tag가 ''(빈 문자열)이면 태그 조건 무시, 아니면 그 태그가 붙은 문서만 (exists: 중복 없이 존재 여부만 확인)
-    // - type이 ''이면 무시, 'LINK'면 출처 URL이 있는 문서만, 'TEXT'면 URL이 없는 문서만
+    // - type이 ''이면 무시, 'LINK'면 출처 URL이 있는 문서만, 'TEXT'면 URL이 없는 문서만, 'BROKEN'이면 깨진 링크만
     // - keyword가 ''이면 검색 조건 무시, 아니면 제목·본문·URL·태그 이름·보관한 링크 본문 중 하나라도 포함된 문서만
     // - null 대신 ''을 쓰는 이유: PostgreSQL은 "null 파라미터 is null" 비교에서 타입을 알 수 없다는 오류를 낼 수 있음
     // - like ... escape '\': 사용자가 입력한 %, _ 를 와일드카드가 아닌 일반 글자로 취급
@@ -30,7 +30,11 @@ public interface DocumentRepository
               ))
               and (:type = ''
                    or (:type = 'LINK' and d.sourceUrl is not null)
-                   or (:type = 'TEXT' and d.sourceUrl is null))
+                   or (:type = 'TEXT' and d.sourceUrl is null)
+                   or (:type = 'BROKEN' and exists (
+                       select 1 from LinkArchive ba
+                       where ba.document = d and ba.broken = true
+                   )))
               and (:keyword = ''
                    or lower(d.title) like :pattern escape '\\'
                    or lower(d.content) like :pattern escape '\\'
@@ -85,6 +89,15 @@ public interface DocumentRepository
 
     // 정규화한 주소가 같은 내 자료 (중복 링크 확인, 여러 개면 가장 먼저 저장한 것)
     Optional<Document> findFirstByUser_IdAndNormalizedUrlOrderByIdAsc(Long userId, String normalizedUrl);
+
+    // 보관본이 없는 링크 자료 (링크 아카이빙 이전에 저장한 자료 → 링크 검사 때 보관본을 만들어 함께 확인)
+    @Query("""
+            select d from Document d
+            where d.sourceUrl is not null
+              and not exists (select 1 from LinkArchive a where a.document = d)
+            order by d.id asc
+            """)
+    List<Document> findLinksWithoutArchive(Pageable pageable);
 
     // 정규화 주소가 아직 없는 링크 자료 (이 기능 이전에 저장한 자료 → 서버 시작 때 채움)
     @Query("select d.id, d.sourceUrl from Document d where d.sourceUrl is not null and d.normalizedUrl is null")

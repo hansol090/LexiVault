@@ -172,4 +172,93 @@ class LinkArchiveServiceTest {
                 .isInstanceOf(CustomException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.NOT_A_LINK);
     }
+
+    // ===== 깨진 링크 검사 =====
+
+    // 가짜 PageFetcher가 이 이유로 실패하도록 설정
+    private void givenFailure(String message, LinkFetchException.Reason reason) {
+        willThrow(new LinkFetchException(message, reason)).given(pageFetcher).fetch(anyString());
+    }
+
+    @Test
+    @DisplayName("404가 연속 2번이면 깨진 링크가 되고, 보관한 본문은 그대로 남으며, 다시 열리면 해제된다")
+    void brokenAfterTwoFailures() {
+        DocumentResponse link = createLink("https://blog.test/post");
+        givenPage("https://blog.test/post", "<html><head><title>보관된 글</title></head><body><p>소중한 본문</p></body></html>");
+        linkArchiveService.archive(link.id());
+
+        // 1번째 실패: 아직 깨진 링크 아님 (일시적인 장애일 수 있음)
+        givenFailure("페이지가 응답하지 않아요 (HTTP 404).", LinkFetchException.Reason.UNREACHABLE);
+        linkArchiveService.check(link.id());
+        assertThat(linkArchiveService.getArchive(link.id(), owner.getId()).broken()).isFalse();
+
+        // 2번째 실패: 깨진 링크
+        linkArchiveService.check(link.id());
+        entityManager.flush();
+        entityManager.clear();
+        ArchiveResponse broken = linkArchiveService.getArchive(link.id(), owner.getId());
+        assertThat(broken.broken()).isTrue();
+        assertThat(broken.checkMessage()).contains("404");
+        // 보관 내용은 지워지지 않음
+        assertThat(broken.status()).isEqualTo("SUCCESS");
+        assertThat(broken.bodyText()).isEqualTo("소중한 본문");
+        // 목록의 "깨진 링크" 필터와 표시
+        List<DocumentResponse> brokenList =
+                documentService.getDocuments(owner.getId(), null, "broken", null, null, 0, 20).content();
+        assertThat(brokenList).extracting(DocumentResponse::id).containsExactly(link.id());
+        assertThat(brokenList.get(0).brokenLink()).isTrue();
+        assertThat(documentService.getDocumentById(link.id(), owner.getId()).brokenLink()).isTrue();
+
+        // 다시 열리면 해제
+        givenPage("https://blog.test/post", "<html><head><title>돌아옴</title></head><body><p>새 본문</p></body></html>");
+        linkArchiveService.check(link.id());
+        assertThat(linkArchiveService.getArchive(link.id(), owner.getId()).broken()).isFalse();
+    }
+
+    @Test
+    @DisplayName("로봇 접근 차단(403)이나 HTML이 아닌 링크는 여러 번 실패해도 깨진 링크로 보지 않는다")
+    void restrictedIsNotBroken() {
+        DocumentResponse link = createLink("https://blog.test/members-only");
+        givenFailure("페이지가 응답하지 않아요 (HTTP 403).", LinkFetchException.Reason.RESTRICTED);
+
+        linkArchiveService.check(link.id());
+        linkArchiveService.check(link.id());
+        linkArchiveService.check(link.id());
+
+        assertThat(linkArchiveService.getArchive(link.id(), owner.getId()).broken()).isFalse();
+    }
+
+    @Test
+    @DisplayName("정기 검사는 이미 보관한 내용을 덮어쓰지 않는다 (\"다시 가져오기\"만 덮어씀)")
+    void checkKeepsArchivedContent() {
+        DocumentResponse link = createLink("https://blog.test/post");
+        givenPage("https://blog.test/post", "<html><head><title>처음 모습</title></head><body><p>a</p></body></html>");
+        linkArchiveService.archive(link.id());
+
+        givenPage("https://blog.test/post", "<html><head><title>바뀐 모습</title></head><body><p>b</p></body></html>");
+        linkArchiveService.check(link.id());
+        assertThat(linkArchiveService.getArchive(link.id(), owner.getId()).title()).isEqualTo("처음 모습");
+
+        linkArchiveService.refetch(link.id(), owner.getId());
+        assertThat(linkArchiveService.getArchive(link.id(), owner.getId()).title()).isEqualTo("바뀐 모습");
+    }
+
+    @Test
+    @DisplayName("링크 검사는 보관본이 없는 예전 링크 자료에도 보관본을 만들어 채운다")
+    void checkLinksFillsOldLinks() {
+        DocumentResponse link = createLink("https://blog.test/old");
+        // 링크 아카이빙 이전에 저장된 자료처럼 보관본을 지움
+        linkArchiveRepository.deleteAll();
+        entityManager.flush();
+        entityManager.clear();
+        givenPage("https://blog.test/old", "<html><head><title>예전 링크</title></head><body><p>본문</p></body></html>");
+
+        int checked = linkArchiveService.checkLinks(10);
+
+        assertThat(checked).isEqualTo(1);
+        ArchiveResponse archive = linkArchiveService.getArchive(link.id(), owner.getId());
+        assertThat(archive.status()).isEqualTo("SUCCESS");
+        assertThat(archive.title()).isEqualTo("예전 링크");
+        assertThat(archive.lastCheckedAt()).isNotNull();
+    }
 }

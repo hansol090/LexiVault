@@ -53,3 +53,9 @@ app:
 # 링크 아카이빙: 링크 자료를 저장하면 백그라운드에서 페이지를 가져와 미리보기·본문을 보관할지
 link-archive:
   auto-fetch: ${LINK_ARCHIVE_AUTO_FETCH:true}
+
+# 깨진 링크 검사: 매일 새벽(한국 시간) 저장된 링크를 오래 확인 안 한 순서로 batch-size개씩 확인
+link-check:
+  enabled: ${LINK_CHECK_ENABLED:true}
+  cron: "0 30 4 * * *"
+  batch-size: 100

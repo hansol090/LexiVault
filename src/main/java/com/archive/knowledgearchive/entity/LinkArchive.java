@@ -77,6 +77,27 @@ public class LinkArchive {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    // ===== 깨진 링크 검사 =====
+    // 깨진 링크 판정을 위한 연속 실패 횟수 기준 (하루 이틀 일시적인 장애는 무시)
+    public static final int BROKEN_THRESHOLD = 2;
+
+    // 깨진 링크인지 (연속 실패가 기준 이상)
+    // columnDefinition의 default: 개발 DB(ddl-auto: update)에서 이미 있는 행에 NOT NULL 컬럼을 추가할 수 있게
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean broken;
+
+    // 연속으로 열리지 않은 횟수 (한 번이라도 열리면 0)
+    @Column(name = "fail_count", nullable = false, columnDefinition = "integer default 0")
+    private int failCount;
+
+    // 마지막으로 링크 상태를 확인한 시각 (null이면 아직 확인 안 함 → 먼저 확인)
+    @Column(name = "last_checked_at")
+    private LocalDateTime lastCheckedAt;
+
+    // 마지막 확인에서 실패한 이유 (성공하면 null)
+    @Column(name = "check_message", length = 300)
+    private String checkMessage;
+
     // JPA용 기본 생성자
     protected LinkArchive() {
     }
@@ -92,10 +113,41 @@ public class LinkArchive {
         this.createdAt = LocalDateTime.now();
     }
 
-    // 다시 가져오기 시작: 이전 내용은 주소가 바뀌었을 수 있으므로 비움
+    // 다시 가져오기 시작: 주소가 바뀌었을 수 있으므로 이전 내용과 링크 상태를 모두 비움
     public void markPending() {
         clear();
         this.status = ArchiveStatus.PENDING;
+        this.broken = false;
+        this.failCount = 0;
+        this.lastCheckedAt = null;
+        this.checkMessage = null;
+    }
+
+    // 링크가 정상적으로 열림 → 깨진 링크 표시 해제
+    public void markHealthy(LocalDateTime now) {
+        this.broken = false;
+        this.failCount = 0;
+        this.lastCheckedAt = now;
+        this.checkMessage = null;
+    }
+
+    // 가져오기 실패 기록
+    // - brokenSignal(404·연결 실패 등)이면 연속 실패 +1, 기준 이상이면 깨진 링크
+    // - 그 외(로봇 차단·HTML 아님 등)는 링크가 살아 있는 것으로 보고 실패 횟수 초기화
+    // - 이미 보관한 내용(SUCCESS)은 지우지 않음 → 원문이 사라져도 보관본으로 볼 수 있게 하는 게 이 기능의 목적
+    public void recordFailure(String message, boolean brokenSignal, LocalDateTime now) {
+        if (brokenSignal) {
+            this.failCount++;
+            this.broken = failCount >= BROKEN_THRESHOLD;
+        } else {
+            this.failCount = 0;
+            this.broken = false;
+        }
+        this.lastCheckedAt = now;
+        this.checkMessage = cut(message, 300);
+        if (status != ArchiveStatus.SUCCESS) {
+            markFailed(message, now);
+        }
     }
 
     // 가져오기 성공
@@ -109,10 +161,12 @@ public class LinkArchive {
         this.bodyText = metadata.bodyText();
         this.errorMessage = null;
         this.fetchedAt = now;
+        // 가져왔다는 건 링크가 살아 있다는 뜻
+        markHealthy(now);
     }
 
-    // 가져오기 실패
-    public void markFailed(String errorMessage, LocalDateTime now) {
+    // 가져오기 실패 (보관한 내용이 없을 때만 사용, 외부에서는 recordFailure 사용)
+    private void markFailed(String errorMessage, LocalDateTime now) {
         clear();
         this.status = ArchiveStatus.FAILED;
         this.errorMessage = cut(errorMessage, 300);
@@ -146,4 +200,8 @@ public class LinkArchive {
     public String getBodyText() { return bodyText; }
     public String getErrorMessage() { return errorMessage; }
     public LocalDateTime getFetchedAt() { return fetchedAt; }
+    public boolean isBroken() { return broken; }
+    public int getFailCount() { return failCount; }
+    public LocalDateTime getLastCheckedAt() { return lastCheckedAt; }
+    public String getCheckMessage() { return checkMessage; }
 }

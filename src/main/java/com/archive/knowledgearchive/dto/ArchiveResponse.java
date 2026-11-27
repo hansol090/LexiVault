@@ -23,11 +23,17 @@ public record ArchiveResponse(
         // 실패 이유
         String errorMessage,
         // 가져온 시각
-        LocalDateTime fetchedAt) {
+        LocalDateTime fetchedAt,
+        // 깨진 링크인지 (연속 2번 열리지 않음)
+        boolean broken,
+        // 마지막으로 링크 상태를 확인한 시각
+        LocalDateTime lastCheckedAt,
+        // 마지막 확인 실패 이유
+        String checkMessage) {
 
     // 보관본이 없는 자료 (텍스트 자료, 또는 이 기능 전에 저장한 링크)
     public static ArchiveResponse none() {
-        return new ArchiveResponse("NONE", null, null, null, null, null, null, null, null);
+        return new ArchiveResponse("NONE", null, null, null, null, null, null, null, null, false, null, null);
     }
 
     // 엔티티 → 응답
@@ -41,6 +47,9 @@ public record ArchiveResponse(
                 archive.getImageUrl(),
                 archive.getBodyText(),
                 archive.getErrorMessage(),
-                archive.getFetchedAt());
+                archive.getFetchedAt(),
+                archive.isBroken(),
+                archive.getLastCheckedAt(),
+                archive.getCheckMessage());
     }
 }

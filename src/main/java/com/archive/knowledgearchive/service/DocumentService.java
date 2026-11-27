@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -112,9 +113,9 @@ public class DocumentService {
         // LIKE 패턴: 검색어 속 특수문자(\, %, _)를 일반 글자로 바꾸고 앞뒤에 % (= 어디에든 포함)
         String pattern = "%" + escapeLike(keyword) + "%";
 
-        // 유형 조건: TEXT·LINK만 인정하고 그 외(없음·잘못된 값)는 '' (= 유형 조건 없음)
+        // 유형 조건: TEXT·LINK·BROKEN(깨진 링크)만 인정하고 그 외(없음·잘못된 값)는 '' (= 유형 조건 없음)
         String normalizedType = (type == null) ? "" : type.trim().toUpperCase(Locale.ROOT);
-        if (!normalizedType.equals("TEXT") && !normalizedType.equals("LINK")) {
+        if (!List.of("TEXT", "LINK", "BROKEN").contains(normalizedType)) {
             normalizedType = "";
         }
 
@@ -127,14 +128,21 @@ public class DocumentService {
                 userId, normalizedTag, normalizedType, keyword, pattern,
                 PageRequest.of(safePage, safeSize, toSort(sort)));
 
+        // 이번 페이지 자료 중 깨진 링크 ID (자료마다 따로 묻지 않고 IN 쿼리 한 번)
+        Set<Long> brokenIds = linkArchiveService.findBrokenDocumentIds(
+                result.getContent().stream().map(Document::getId).toList());
+
         // 응답 DTO로 변환 (각 문서의 태그는 batch fetch로 한 번에 조회됨)
-        return PageResponse.from(result, DocumentResponse::from);
+        return PageResponse.from(result, document -> DocumentResponse.from(document, brokenIds.contains(document.getId())));
     }
 
     // 문서 상세 조회
     public DocumentResponse getDocumentById(Long id, Long userId) {
         // 내 문서를 찾아 응답 DTO로 변환 (없거나 남의 문서면 findMyDocument에서 404)
-        return DocumentResponse.from(findMyDocument(id, userId));
+        Document document = findMyDocument(id, userId);
+        // 깨진 링크인지도 함께
+        boolean broken = !linkArchiveService.findBrokenDocumentIds(List.of(document.getId())).isEmpty();
+        return DocumentResponse.from(document, broken);
     }
 
     // 문서 수정

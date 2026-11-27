@@ -60,7 +60,8 @@ public class SsrfGuard {
         try {
             addresses = resolver.resolve(host);
         } catch (UnknownHostException e) {
-            throw new LinkFetchException("사이트 주소를 찾을 수 없어요.");
+            // 도메인이 사라진 경우도 여기 → 깨진 링크 신호
+            throw new LinkFetchException("사이트 주소를 찾을 수 없어요.", LinkFetchException.Reason.UNREACHABLE);
         }
         for (InetAddress address : addresses) {
             if (isBlocked(address)) {

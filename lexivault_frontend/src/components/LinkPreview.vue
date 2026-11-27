@@ -84,6 +84,12 @@ onBeforeUnmount(() => clearTimeout(pollTimer))
 
 <template>
   <section class="link-preview">
+    <!-- 깨진 링크 안내: 원문은 열리지 않지만 보관본이 있으면 그걸로 볼 수 있음 -->
+    <p v-if="archive?.broken" class="broken-notice" role="status">
+      원문 링크가 열리지 않아요 ({{ archive.checkMessage }}).
+      <template v-if="archive.bodyText">아래 "보관한 본문 보기"로 저장할 때의 내용을 볼 수 있어요.</template>
+    </p>
+
     <!-- 미리보기 카드 (누르면 원문 새 탭) -->
     <a class="preview-card" :href="sourceUrl" target="_blank" rel="noopener noreferrer">
       <img v-if="hasPreview && archive.imageUrl && !imageFailed" class="preview-image" :src="archive.imageUrl"
@@ -101,7 +107,12 @@ onBeforeUnmount(() => clearTimeout(pollTimer))
       <span v-else-if="archive.status === 'PENDING'">페이지를 가져오는 중이에요...</span>
       <span v-else-if="archive.status === 'FAILED'" class="failed">가져오지 못했어요: {{ archive.errorMessage }}</span>
       <span v-else-if="archive.status === 'NONE'">아직 보관본이 없어요.</span>
-      <span v-else>{{ formatDate(archive.fetchedAt) }}에 보관함</span>
+      <span v-else>
+        {{ formatDate(archive.fetchedAt) }}에 보관함
+        <!-- 마지막 확인 정보 (깨진 링크가 아닌데 최근 실패가 있으면 이유도) -->
+        <template v-if="archive.lastCheckedAt"> · {{ formatDate(archive.lastCheckedAt) }} 확인</template>
+        <template v-if="!archive.broken && archive.checkMessage"> ({{ archive.checkMessage }})</template>
+      </span>
 
       <button v-if="archive?.status === 'SUCCESS' && archive.bodyText" type="button" class="link-button"
         @click="showBody = !showBody">
@@ -121,6 +132,16 @@ onBeforeUnmount(() => clearTimeout(pollTimer))
 <style scoped>
 .link-preview {
   margin: 6px 0 18px;
+}
+
+.broken-notice {
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fdecec;
+  color: #a93226;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .preview-card {

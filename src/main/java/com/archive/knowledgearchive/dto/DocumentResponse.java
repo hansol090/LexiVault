@@ -26,10 +26,17 @@ public record DocumentResponse(
         // 등록 시각
         LocalDateTime createdAt,
         // 최종 수정 시각
-        LocalDateTime updatedAt) {
+        LocalDateTime updatedAt,
+        // 깨진 링크인지 (링크 검사에서 연속으로 열리지 않음)
+        boolean brokenLink) {
 
-    // 엔티티 → 응답 DTO 변환
+    // 엔티티 → 응답 DTO 변환 (깨진 링크 정보 없이: 등록·수정·고정 응답)
     public static DocumentResponse from(Document document) {
+        return from(document, false);
+    }
+
+    // 엔티티 → 응답 DTO 변환 (목록·상세에서 깨진 링크 여부를 함께)
+    public static DocumentResponse from(Document document, boolean brokenLink) {
         return new DocumentResponse(
                 document.getId(),
                 document.getTitle(),
@@ -42,6 +49,7 @@ public record DocumentResponse(
                         .map(Tag::getName)
                         .toList(),
                 document.getCreatedAt(),
-                document.getUpdatedAt());
+                document.getUpdatedAt(),
+                brokenLink);
     }
 }
