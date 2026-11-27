@@ -7,6 +7,8 @@ import SignupView from '../views/SignupView.vue'
 import DocumentDetail from '../views/DocumentDetail.vue'
 // 오늘 복습 화면 (처음 화면이 아니라 들어갈 때 불러오는 지연 로딩)
 const ReviewView = () => import('../views/ReviewView.vue')
+// 404 화면 (지연 로딩)
+const NotFoundView = () => import('../views/NotFoundView.vue')
 // 웹 클리퍼 저장 창(북마클릿이 여는 팝업)과 설치 안내 화면 (지연 로딩)
 const ClipView = () => import('../views/ClipView.vue')
 const ClipperGuideView = () => import('../views/ClipperGuideView.vue')
@@ -62,8 +64,8 @@ const routes = [
     component: DocumentDetail,
     meta: { requiresAuth: true },
   },
-  // 위에 없는 주소로 들어오면 대시보드로 보냄 (빈 화면 방지)
-  { path: '/:pathMatch(.*)*', redirect: '/' },
+  // 위에 없는 모든 주소 → 404 화면 (로그인 없이도 보임)
+  { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundView },
 ]
 
 const router = createRouter({

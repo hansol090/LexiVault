@@ -16,6 +16,11 @@ import { useDuplicateCheck } from '@/composables/useDuplicateCheck'
 import DuplicateNotice from '@/components/DuplicateNotice.vue'
 // 이전 화면(태그 필터 등)을 유지한 채 돌아가는 함수
 import { goBackOr } from '@/utils/navigation'
+// 토스트 알림, 확인 모달, 스켈레톤, 404 화면
+import { toast } from '@/composables/useToast'
+import { confirmDialog } from '@/composables/useConfirm'
+import SkeletonBlock from '@/components/SkeletonBlock.vue'
+import NotFoundView from '@/views/NotFoundView.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -28,6 +33,8 @@ const isLoading = ref(true)
 const isEditing = ref(false)
 // 화면에 보여줄 에러 메시지
 const errorMessage = ref('')
+// 자료가 없거나 남의 자료인지 (서버가 404를 주면 404 화면)
+const notFound = ref(false)
 // 수정 저장 요청 중인지 여부 (중복 클릭 방지)
 const isSaving = ref(false)
 // 삭제 요청 중인지 여부 (중복 클릭 방지)
@@ -63,6 +70,7 @@ function resetEditForm() {
 async function loadDocument() {
     isLoading.value = true
     errorMessage.value = ''
+    notFound.value = false
     // 다른 문서로 이동했을 때 수정 모드가 남지 않도록 해제
     isEditing.value = false
 
@@ -73,6 +81,8 @@ async function loadDocument() {
         resetEditForm()
     } catch (error) {
         doc.value = null
+        // 404면 404 화면, 그 외(서버 오류 등)는 에러 메시지
+        notFound.value = error.status === 404
         errorMessage.value = error.message || '자료를 불러오지 못했습니다.'
     } finally {
         isLoading.value = false
@@ -125,6 +135,7 @@ async function saveDocument() {
 
         // 보기 모드로 전환
         isEditing.value = false
+        toast.success('수정 내용을 저장했어요.')
     } catch (error) {
         errorMessage.value = error.message || '자료 수정에 실패했습니다.'
     } finally {
@@ -137,16 +148,21 @@ async function togglePin() {
     errorMessage.value = ''
     try {
         doc.value = await setPinned(doc.value.id, !doc.value.pinned)
+        toast.success(doc.value.pinned ? '대시보드 맨 위에 고정했어요.' : '고정을 해제했어요.')
     } catch (error) {
-        errorMessage.value = error.message || '즐겨찾기를 바꾸지 못했습니다.'
+        toast.error(error.message || '즐겨찾기를 바꾸지 못했습니다.')
     }
 }
 
 // 문서 삭제
 async function removeDocument() {
-    // 실수로 지우지 않도록 한 번 더 확인
-    const confirmed = window.confirm('이 자료를 삭제할까요?')
-
+    // 실수로 지우지 않도록 확인 모달 (취소에 먼저 포커스)
+    const confirmed = await confirmDialog({
+        title: '이 자료를 삭제할까요?',
+        message: '삭제한 자료는 되돌릴 수 없어요.\n복습 일정과 보관한 링크 본문도 함께 지워져요.',
+        confirmText: '삭제',
+        danger: true,
+    })
     if (!confirmed) return
 
     errorMessage.value = ''
@@ -155,6 +171,7 @@ async function removeDocument() {
     try {
         // 삭제 후 이전 화면(태그 필터 상태 포함)으로 돌아감 → 목록을 다시 불러오므로 삭제된 자료는 사라져 있음
         await deleteDocument(route.params.id)
+        toast.success('자료를 삭제했어요.')
         goBack()
     } catch (error) {
         errorMessage.value = error.message || '자료 삭제에 실패했습니다.'
@@ -193,7 +210,10 @@ watch(
             <h1>자료 상세 보기</h1>
         </header>
 
-        <p v-if="isLoading" class="message">자료를 불러오는 중...</p>
+        <!-- 불러오는 동안 카드 모양 스켈레톤 (aria-busy: 스크린리더에 로딩 중임을 알림) -->
+        <section v-if="isLoading" class="detail-card" aria-busy="true" aria-label="자료를 불러오는 중">
+            <SkeletonBlock :lines="6" />
+        </section>
 
         <section v-else-if="doc" class="detail-card">
             <!-- 에러 메시지 (role="alert": 스크린리더가 바로 읽어 줌) -->
@@ -220,22 +240,42 @@ watch(
                 <!-- 공통 태그 입력 컴포넌트: editForm.tags 배열과 양방향 연결 -->
                 <TagInput v-model="editForm.tags" input-id="tags" />
 
-                <div class="actions">
-                    <!-- submit 버튼: form의 saveDocument 실행 -->
-                    <button type="submit" class="primary-button" :disabled="isSaving">
-                        {{ isSaving ? '저장 중...' : '수정 저장' }}
-                    </button>
+                <!-- 저장·취소: 오른쪽 정렬, 주 동작(저장)을 맨 오른쪽에 -->
+                <div class="form-actions">
                     <!-- type="button": 폼 제출 없이 취소만 실행 -->
                     <button type="button" class="secondary-button" @click="cancelEditing">
                         취소
+                    </button>
+                    <!-- submit 버튼: form의 saveDocument 실행 -->
+                    <button type="submit" class="primary-button" :disabled="isSaving">
+                        {{ isSaving ? '저장 중...' : '저장' }}
                     </button>
                 </div>
             </form>
 
             <template v-else>
-                <span class="document-type">
-                    {{ doc.sourceUrl ? '링크 자료' : '텍스트 자료' }}
-                </span>
+                <!-- 상단 줄: 왼쪽 자료 유형, 오른쪽 도구 버튼 (자주 쓰는 고정·수정 → 구분선 → 위험한 삭제) -->
+                <div class="detail-toolbar">
+                    <span class="document-type">
+                        {{ doc.sourceUrl ? '링크 자료' : '텍스트 자료' }}
+                    </span>
+                    <div class="toolbar-actions">
+                        <!-- 즐겨찾기: 고정한 자료는 대시보드 맨 위에 보임 (aria-pressed: 켜짐/꺼짐 상태 버튼) -->
+                        <button type="button" class="tool-button pin" :class="{ active: doc.pinned }"
+                            :aria-pressed="doc.pinned" @click="togglePin">
+                            <span aria-hidden="true">{{ doc.pinned ? '★' : '☆' }}</span>
+                            {{ doc.pinned ? '고정됨' : '고정' }}
+                        </button>
+                        <button type="button" class="tool-button" @click="startEditing">
+                            <span aria-hidden="true">✎</span> 수정
+                        </button>
+                        <span class="toolbar-divider" aria-hidden="true" />
+                        <!-- 삭제 중에는 버튼을 막아 중복 요청 방지 -->
+                        <button type="button" class="tool-button danger" :disabled="isDeleting" @click="removeDocument">
+                            {{ isDeleting ? '삭제 중...' : '삭제' }}
+                        </button>
+                    </div>
+                </div>
 
                 <h2>{{ doc.title || '제목 없는 자료' }}</h2>
 
@@ -260,23 +300,13 @@ watch(
 
                 <!-- 간격 반복 복습 -->
                 <ReviewPanel :document-id="doc.id" />
-
-                <div class="actions">
-                    <button class="primary-button" @click="startEditing">
-                        수정
-                    </button>
-                    <!-- 즐겨찾기: 고정한 자료는 대시보드 맨 위에 보임 -->
-                    <button class="pin-toggle" :class="{ active: doc.pinned }" @click="togglePin">
-                        {{ doc.pinned ? '★ 고정됨' : '☆ 맨 위에 고정' }}
-                    </button>
-                    <!-- 삭제 중에는 버튼을 막아 중복 요청 방지 -->
-                    <button class="delete-button" :disabled="isDeleting" @click="removeDocument">
-                        {{ isDeleting ? '삭제 중...' : '삭제' }}
-                    </button>
-                </div>
             </template>
         </section>
 
+        <!-- 없거나 남의 자료: 404 화면 -->
+        <NotFoundView v-else-if="notFound" message="삭제됐거나 접근할 수 없는 자료예요." />
+
+        <!-- 그 외 오류 (서버 문제 등) -->
         <section v-else class="detail-card">
             <p class="message">{{ errorMessage || '자료를 찾을 수 없습니다.' }}</p>
             <button class="primary-button" @click="goBack">
@@ -364,44 +394,97 @@ watch(
     font-size: 14px;
 }
 
-.actions {
+/* 수정 폼의 저장·취소 (오른쪽 정렬) */
+.form-actions {
     display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
+    justify-content: flex-end;
+    gap: 8px;
     margin-top: 24px;
 }
 
-.primary-button,
-.delete-button {
+.primary-button {
     border: none;
-    padding: 11px 18px;
+    padding: 10px 20px;
     border-radius: 8px;
+    background: #7256c9;
     color: white;
+    font-weight: 600;
     cursor: pointer;
 }
 
-.primary-button {
-    background: #7256c9;
+.primary-button:hover:not(:disabled) {
+    background: #6347bb;
 }
 
-.delete-button {
-    background: #d94c5c;
+/* 보기 모드 상단 줄: 자료 유형 ↔ 도구 버튼 */
+.detail-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
 }
 
-/* 즐겨찾기 버튼 (테두리형) */
-.pin-toggle {
-    padding: 11px 18px;
-    border: 1px solid #e6dfc9;
+.toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* 도구 버튼: 모두 같은 높이·테두리의 조용한 버튼 (색은 상태·위험도를 나타낼 때만) */
+.tool-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid #e4e1ef;
     border-radius: 8px;
     background: white;
-    color: #8a7a52;
+    color: #514b66;
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
+    transition: background .15s, border-color .15s, color .15s;
 }
 
-.pin-toggle.active {
-    border-color: #f2a541;
-    background: #fff7e8;
-    color: #b7791f;
+.tool-button:hover:not(:disabled) {
+    border-color: #cfc7f2;
+    background: #f6f4fd;
+    color: #6550db;
+}
+
+/* 고정된 상태: 별을 노란색으로 */
+.tool-button.pin.active {
+    border-color: #f1d58a;
+    background: #fff8e6;
+    color: #a86d00;
+}
+
+/* 삭제: 평소에는 빨간 글자만, 마우스를 올리면 빨간 배경 */
+.tool-button.danger {
+    color: #c0392b;
+}
+
+.tool-button.danger:hover:not(:disabled) {
+    border-color: #f3b9b4;
+    background: #fdecec;
+    color: #b03024;
+}
+
+.tool-button:focus-visible,
+.primary-button:focus-visible,
+.secondary-button:focus-visible {
+    outline: 3px solid #7865df55;
+    outline-offset: 2px;
+}
+
+/* 수정·고정과 삭제 사이 구분선 */
+.toolbar-divider {
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
+    background: #e8e5ef;
 }
 
 button:disabled {

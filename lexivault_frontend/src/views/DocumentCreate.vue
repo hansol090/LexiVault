@@ -10,6 +10,8 @@ import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import { goBackOr } from '@/utils/navigation'
 // 이미 저장한 링크인지 확인 + 안내 문구
 import { useDuplicateCheck } from '@/composables/useDuplicateCheck'
+// 저장 완료 토스트
+import { toast } from '@/composables/useToast'
 import DuplicateNotice from '@/components/DuplicateNotice.vue'
 
 const router = useRouter()
@@ -102,6 +104,7 @@ async function submitForm() {
 
         // 저장 요청
         await createDocument(payload)
+        toast.success(isLink.value ? '자료를 저장했어요. 링크 미리보기를 가져오고 있어요.' : '자료를 저장했어요.')
 
         // 저장 후에는 전체 목록으로 이동 (태그 필터 화면으로 돌아가면 새 자료가 안 보일 수 있으므로)
         router.push('/')

@@ -3,6 +3,9 @@
 import { ref, watch } from 'vue'
 import { getReview, startReview, stopReview, submitReviewResult } from '@/api/reviews'
 import { formatReviewDate, daysFromToday, REVIEW_INTERVALS } from '@/utils/reviewDate'
+// 확인 모달, 토스트 알림
+import { confirmDialog } from '@/composables/useConfirm'
+import { toast } from '@/composables/useToast'
 
 // 어떤 자료의 복습 패널인지
 const props = defineProps({
@@ -46,17 +49,29 @@ async function run(action, fallbackMessage) {
 // 복습 목록에 넣기
 async function start() {
   const result = await run(() => startReview(props.documentId), '복습을 시작하지 못했습니다.')
-  if (result) review.value = result
+  if (result) {
+    review.value = result
+    toast.success('복습 목록에 추가했어요. 첫 복습은 내일이에요.')
+  }
 }
 
 // 복습 목록에서 빼기
 async function stop() {
-  if (!window.confirm('복습을 중단할까요? 지금까지의 단계가 사라져요.')) return
+  const confirmed = await confirmDialog({
+    title: '복습을 중단할까요?',
+    message: '지금까지 올라간 단계가 사라져요. 다시 추가하면 처음부터 시작해요.',
+    confirmText: '중단',
+    danger: true,
+  })
+  if (!confirmed) return
   const done = await run(async () => {
     await stopReview(props.documentId)
     return true
   }, '복습을 중단하지 못했습니다.')
-  if (done) review.value = { ...review.value, active: false }
+  if (done) {
+    review.value = { ...review.value, active: false }
+    toast.success('복습 목록에서 뺐어요.')
+  }
 }
 
 // 오늘 복습 결과 보내기

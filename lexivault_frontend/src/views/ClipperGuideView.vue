@@ -4,6 +4,8 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { buildBookmarklet } from '@/utils/clipper'
 import { goBackOr } from '@/utils/navigation'
+// 안내 토스트
+import { toast } from '@/composables/useToast'
 
 const router = useRouter()
 
@@ -13,7 +15,7 @@ const bookmarklet = computed(() => buildBookmarklet(window.location.origin))
 // 끌어다 놓아야 하는 링크라서, 실수로 그냥 누르면 안내만 띄움
 function preventClick(event) {
   event.preventDefault()
-  window.alert('이 버튼은 누르는 게 아니라 북마크바로 끌어다 놓는 거예요.')
+  toast.info('이 버튼은 누르는 게 아니라 북마크바로 끌어다 놓는 거예요.')
 }
 
 // 대시보드로 돌아가기

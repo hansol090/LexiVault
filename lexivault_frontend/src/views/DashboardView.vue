@@ -5,6 +5,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { getDocuments, setPinned } from '../api/documents'
 import { getTags, renameTag, deleteTag } from '../api/tags'
 import { getTodayReviews } from '../api/reviews'
+// 토스트 알림, 확인 모달, 스켈레톤
+import { toast } from '@/composables/useToast'
+import { confirmDialog } from '@/composables/useConfirm'
+import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import { logout, getCurrentUser } from '../api/auth'
 // Markdown 본문을 카드 미리보기용 일반 글자로 바꾸는 함수
 import { markdownToPlainText } from '@/utils/markdown'
@@ -266,16 +270,21 @@ async function saveTagEdit(tag) {
   }
   // 대소문자 무시하고 같은 이름의 "다른" 태그가 있으면 합쳐진다는 걸 먼저 확인
   const target = tags.value.find((t) => t.id !== tag.id && t.name.toLowerCase() === name.toLowerCase())
-  if (target && !window.confirm(`#${target.name} 태그가 이미 있어요. #${tag.name} 태그를 여기에 합칠까요?`)) {
+  if (target && !(await confirmDialog({
+    title: '태그를 합칠까요?',
+    message: `#${target.name} 태그가 이미 있어요.\n#${tag.name} 태그가 붙은 자료를 모두 #${target.name}(으)로 옮기고 #${tag.name}은 사라져요.`,
+    confirmText: '합치기',
+  }))) {
     return
   }
   isTagBusy.value = true
   try {
     const result = await renameTag(tag.id, name)
     cancelTagEdit()
+    toast.success(result.merged ? `#${result.name} 태그로 합쳤어요.` : `#${result.name}(으)로 이름을 바꿨어요.`)
     await afterTagChange(tag.name, result.name)
   } catch (error) {
-    errorMessage.value = error.message || '태그 이름을 바꾸지 못했습니다.'
+    toast.error(error.message || '태그 이름을 바꾸지 못했습니다.')
   } finally {
     isTagBusy.value = false
   }
@@ -283,15 +292,21 @@ async function saveTagEdit(tag) {
 
 // 태그 삭제 (자료는 그대로 남음)
 async function removeTag(tag) {
-  if (!window.confirm(`#${tag.name} 태그를 삭제할까요?\n자료 ${tag.documentCount}개에서 이 태그만 떨어지고, 자료는 지워지지 않아요.`)) {
+  if (!(await confirmDialog({
+    title: `#${tag.name} 태그를 삭제할까요?`,
+    message: `자료 ${tag.documentCount}개에서 이 태그만 떨어지고, 자료는 지워지지 않아요.`,
+    confirmText: '삭제',
+    danger: true,
+  }))) {
     return
   }
   isTagBusy.value = true
   try {
     await deleteTag(tag.id)
     await afterTagChange(tag.name, null)
+    toast.success(`#${tag.name} 태그를 삭제했어요.`)
   } catch (error) {
-    errorMessage.value = error.message || '태그를 삭제하지 못했습니다.'
+    toast.error(error.message || '태그를 삭제하지 못했습니다.')
   } finally {
     isTagBusy.value = false
   }
@@ -330,8 +345,10 @@ async function togglePin(doc) {
     // 서버에 반영하고, 고정 순서가 바뀌므로 목록을 첫 페이지부터 다시 불러옴
     await setPinned(doc.id, !doc.pinned)
     await loadDocuments()
+    toast.success(doc.pinned ? '고정을 해제했어요.' : '맨 위에 고정했어요.')
   } catch (error) {
-    errorMessage.value = error.message || '즐겨찾기를 바꾸지 못했습니다.'
+    // 목록 전체를 에러 화면으로 바꾸지 않고 토스트로만 알림
+    toast.error(error.message || '즐겨찾기를 바꾸지 못했습니다.')
   }
 }
 
@@ -572,10 +589,11 @@ onMounted(() => {
           </div>
 
 
-          <!-- 문서 조회 중 -->
-          <div v-if="isLoading" class="empty-state">
-            <h3>자료를 불러오는 중이에요.</h3>
-            <p>잠시만 기다려 주세요.</p>
+          <!-- 문서 조회 중: 카드 모양 스켈레톤 6개 (aria-busy: 스크린리더에 로딩 중임을 알림) -->
+          <div v-if="isLoading" class="document-grid" aria-busy="true" aria-label="자료를 불러오는 중">
+            <div v-for="n in 6" :key="n" class="document-card skeleton-card">
+              <SkeletonBlock :lines="3" />
+            </div>
           </div>
 
           <!-- 문서 조회 오류 -->
@@ -1688,6 +1706,12 @@ kbd {
   color: #c0392b;
   font-size: 10px;
   font-weight: 700;
+}
+
+/* 스켈레톤 카드: 눌러도 반응 없게 */
+.skeleton-card {
+  cursor: default;
+  pointer-events: none;
 }
 
 .document-card.pinned {
