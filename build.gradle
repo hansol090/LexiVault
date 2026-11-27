@@ -38,6 +38,10 @@ dependencies {
 	// Flyway의 PostgreSQL 지원 모듈
 	runtimeOnly 'org.flywaydb:flyway-database-postgresql'
 
+	// ===== 링크 아카이빙 =====
+	// HTML 파싱 (링크 미리보기: og:title·og:image 등 메타 태그와 본문 텍스트 추출)
+	implementation 'org.jsoup:jsoup:1.18.1'
+
 	// ===== 보안 =====
 	// Spring Security (인증·인가 필터)
 	implementation 'org.springframework.boot:spring-boot-starter-security'

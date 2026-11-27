@@ -8,6 +8,9 @@ import TagInput from '@/components/TagInput.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 // 이전 화면(태그 필터 등)을 유지한 채 돌아가는 함수
 import { goBackOr } from '@/utils/navigation'
+// 이미 저장한 링크인지 확인 + 안내 문구
+import { useDuplicateCheck } from '@/composables/useDuplicateCheck'
+import DuplicateNotice from '@/components/DuplicateNotice.vue'
 
 const router = useRouter()
 
@@ -32,6 +35,9 @@ const isSaving = ref(false)
 
 // 웹 링크 유형인지 여부 (화면 구성과 검증 규칙을 바꿀 때 사용)
 const isLink = computed(() => form.value.type === 'URL')
+
+// 링크 유형일 때만 주소 중복 확인 (텍스트 유형이면 빈 값 → 확인 안 함)
+const { duplicate } = useDuplicateCheck(() => (isLink.value ? form.value.sourceUrl : ''))
 
 // 본문 칸 제목: 링크면 "메모 (선택)", 텍스트면 "본문"
 const contentLabel = computed(() => (isLink.value ? '메모 (선택)' : '본문'))
@@ -146,6 +152,8 @@ async function submitForm() {
                     <label for="sourceUrl">웹 주소 <span>*</span></label>
                     <input id="sourceUrl" v-model="form.sourceUrl" type="url" maxlength="2048"
                         placeholder="https://example.com/article" />
+                    <!-- 이미 저장한 링크면 안내 (저장은 막지 않음) -->
+                    <DuplicateNotice v-if="duplicate" :duplicate="duplicate" />
                 </div>
 
                 <div class="form-section">

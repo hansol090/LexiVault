@@ -1,5 +1,6 @@
 package com.archive.knowledgearchive.entity;
 
+import com.archive.knowledgearchive.link.UrlNormalizer;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -21,6 +22,11 @@ public class Document {
 
     @Column(name = "source_url", length = 2048)
     private String sourceUrl;
+
+    // 중복 확인용으로 정규화한 주소 (예: https://www.a.com/x/?utm_source=y → a.com/x)
+    // sourceUrl이 바뀔 때 항상 같이 바뀌도록 생성자와 update()에서만 설정
+    @Column(name = "normalized_url", length = 2048)
+    private String normalizedUrl;
 
     // 즐겨찾기(상단 고정)한 시각: null이면 고정 안 함
     // true/false 대신 시각을 저장해서, 고정한 자료끼리는 "누른 순서대로" 정렬할 수 있음
@@ -59,6 +65,8 @@ public class Document {
         this.content = content;
         // 출처 URL 저장
         this.sourceUrl = sourceUrl;
+        // 비교용 주소 (URL이 없으면 null)
+        this.normalizedUrl = UrlNormalizer.normalize(sourceUrl);
         // 작성자 저장
         this.user = user;
     }
@@ -85,6 +93,8 @@ public class Document {
         this.content = content;
         // 출처 URL 변경
         this.sourceUrl = sourceUrl;
+        // 비교용 주소도 함께 변경
+        this.normalizedUrl = UrlNormalizer.normalize(sourceUrl);
     }
 
     // 문서의 태그를 새 목록으로 교체 (등록·수정 때 사용)
@@ -114,6 +124,11 @@ public class Document {
 
     public Long getId() {
         return id;
+    }
+
+    // 중복 확인용 주소
+    public String getNormalizedUrl() {
+        return normalizedUrl;
     }
 
     // 고정 여부 (고정한 시각이 있으면 고정된 것)

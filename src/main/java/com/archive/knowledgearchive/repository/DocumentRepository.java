@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface DocumentRepository
@@ -17,7 +18,7 @@ public interface DocumentRepository
     // 내 문서 검색 조건 (목록 조회와 개수 조회에서 똑같이 쓰도록 상수로 분리)
     // - tag가 ''(빈 문자열)이면 태그 조건 무시, 아니면 그 태그가 붙은 문서만 (exists: 중복 없이 존재 여부만 확인)
     // - type이 ''이면 무시, 'LINK'면 출처 URL이 있는 문서만, 'TEXT'면 URL이 없는 문서만
-    // - keyword가 ''이면 검색 조건 무시, 아니면 제목·본문·URL·태그 이름 중 하나라도 포함된 문서만
+    // - keyword가 ''이면 검색 조건 무시, 아니면 제목·본문·URL·태그 이름·보관한 링크 본문 중 하나라도 포함된 문서만
     // - null 대신 ''을 쓰는 이유: PostgreSQL은 "null 파라미터 is null" 비교에서 타입을 알 수 없다는 오류를 낼 수 있음
     // - like ... escape '\': 사용자가 입력한 %, _ 를 와일드카드가 아닌 일반 글자로 취급
     String SEARCH_CONDITION = """
@@ -38,6 +39,11 @@ public interface DocumentRepository
                        select 1 from DocumentTag kt
                        where kt.document = d
                          and kt.tag.normalizedName like :pattern escape '\\'
+                   )
+                   or exists (
+                       select 1 from LinkArchive la
+                       where la.document = d
+                         and lower(la.bodyText) like :pattern escape '\\'
                    ))
             """;
 
@@ -76,4 +82,16 @@ public interface DocumentRepository
 
     // 특정 사용자의 문서 삭제 (내부적으로 조회 후 엔티티 단위로 삭제하므로 서비스의 @Transactional 안에서 호출)
     long deleteByIdAndUser_Id(Long id, Long userId);
+
+    // 정규화한 주소가 같은 내 자료 (중복 링크 확인, 여러 개면 가장 먼저 저장한 것)
+    Optional<Document> findFirstByUser_IdAndNormalizedUrlOrderByIdAsc(Long userId, String normalizedUrl);
+
+    // 정규화 주소가 아직 없는 링크 자료 (이 기능 이전에 저장한 자료 → 서버 시작 때 채움)
+    @Query("select d.id, d.sourceUrl from Document d where d.sourceUrl is not null and d.normalizedUrl is null")
+    List<Object[]> findLinksWithoutNormalizedUrl();
+
+    // 정규화 주소만 채우는 UPDATE (엔티티를 고치면 @PreUpdate로 수정 시각이 바뀌므로 쿼리로 직접)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Document d set d.normalizedUrl = :normalizedUrl where d.id = :id")
+    int updateNormalizedUrl(@Param("id") Long id, @Param("normalizedUrl") String normalizedUrl);
 }

@@ -6,6 +6,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { createDocument } from '@/api/documents'
 import TagInput from '@/components/TagInput.vue'
 import { toQuote } from '@/utils/clipper'
+// 이미 저장한 링크인지 확인 + 안내 문구
+import { useDuplicateCheck } from '@/composables/useDuplicateCheck'
+import DuplicateNotice from '@/components/DuplicateNotice.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +28,9 @@ const errorMessage = ref('')
 const savedId = ref(null)
 // 이 창이 북마클릿의 팝업인지 (팝업이면 "창 닫기"가 동작함)
 const isPopup = window.opener != null
+
+// 클리핑하려는 페이지를 이미 저장했는지
+const { duplicate } = useDuplicateCheck(() => form.value.sourceUrl)
 
 // 쿼리 값으로 폼 채우기
 onMounted(() => {
@@ -116,6 +122,7 @@ function openSaved() {
 
       <label for="clip-url">URL</label>
       <input id="clip-url" v-model="form.sourceUrl" type="url" maxlength="2048" />
+      <DuplicateNotice v-if="duplicate" :duplicate="duplicate" />
 
       <label for="clip-content">메모 <small>(선택한 글은 인용으로 들어가요)</small></label>
       <textarea id="clip-content" v-model="form.content" rows="8" placeholder="이 페이지를 저장하는 이유를 적어 두세요."></textarea>

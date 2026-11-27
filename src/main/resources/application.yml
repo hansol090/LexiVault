@@ -49,3 +49,7 @@ cors:
 # 사용자 기준 시간대: 복습의 "오늘"을 계산할 때 사용 (서버는 UTC로 돌아가므로 따로 지정, TimeConfig에서 사용)
 app:
   time-zone: ${APP_TIME_ZONE:Asia/Seoul}
+
+# 링크 아카이빙: 링크 자료를 저장하면 백그라운드에서 페이지를 가져와 미리보기·본문을 보관할지
+link-archive:
+  auto-fetch: ${LINK_ARCHIVE_AUTO_FETCH:true}

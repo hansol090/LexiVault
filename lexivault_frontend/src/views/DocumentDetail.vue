@@ -9,6 +9,11 @@ import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
 // 복습 패널 (복습 시작·중단, 오늘이면 기억났어요/헷갈려요)
 import ReviewPanel from '@/components/ReviewPanel.vue'
+// 링크 미리보기·보관한 본문
+import LinkPreview from '@/components/LinkPreview.vue'
+// 수정 중 주소 중복 확인
+import { useDuplicateCheck } from '@/composables/useDuplicateCheck'
+import DuplicateNotice from '@/components/DuplicateNotice.vue'
 // 이전 화면(태그 필터 등)을 유지한 채 돌아가는 함수
 import { goBackOr } from '@/utils/navigation'
 
@@ -36,6 +41,12 @@ const editForm = ref({
     // 태그 이름 목록
     tags: [],
 })
+
+// 수정 중인 주소가 다른 자료와 겹치는지 (수정 모드일 때만, 자기 자신은 서버에서 제외)
+const { duplicate } = useDuplicateCheck(
+    () => (isEditing.value ? editForm.value.sourceUrl : ''),
+    () => route.params.id,
+)
 
 // 수정 폼을 현재 문서 값으로 채우는 함수 (불러올 때·취소할 때 공통 사용)
 function resetEditForm() {
@@ -198,6 +209,8 @@ watch(
                 <label for="sourceUrl">URL</label>
                 <input id="sourceUrl" v-model="editForm.sourceUrl" type="url" maxlength="2048"
                     placeholder="https://... (비워 두면 텍스트 자료)" />
+                <!-- 다른 자료에 이미 같은 링크가 있으면 안내 (자기 자신은 제외) -->
+                <DuplicateNotice v-if="duplicate" :duplicate="duplicate" />
 
                 <label for="content">본문</label>
                 <!-- Markdown 작성기 (작성/미리보기 탭) -->
@@ -231,11 +244,8 @@ watch(
                     <span v-for="tag in doc.tags" :key="tag" class="tag-chip">#{{ tag }}</span>
                 </div>
 
-                <p v-if="doc.sourceUrl" class="source-url">
-                    <a :href="doc.sourceUrl" target="_blank" rel="noopener noreferrer">
-                        {{ doc.sourceUrl }}
-                    </a>
-                </p>
+                <!-- 링크 자료: 미리보기 카드 + 보관한 본문 (원문 주소는 카드를 누르면 열림) -->
+                <LinkPreview v-if="doc.sourceUrl" :document-id="doc.id" :source-url="doc.sourceUrl" />
 
                 <!-- 본문을 Markdown 서식으로 표시 (DOMPurify로 정화한 HTML) -->
                 <MarkdownView class="document-content" :source="doc.content" />

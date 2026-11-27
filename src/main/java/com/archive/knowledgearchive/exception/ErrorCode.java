@@ -8,6 +8,9 @@ public enum ErrorCode {
     // 400: 요청 값 검증 실패 (@Valid 실패, 깨진 JSON, 잘못된 경로 값 등)
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "입력값이 올바르지 않습니다."),
 
+    // 400: 링크가 없는 자료에 링크 가져오기를 요청
+    NOT_A_LINK(HttpStatus.BAD_REQUEST, "링크 자료가 아니에요."),
+
     // 401: 토큰이 없거나 위조·손상됨
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
 

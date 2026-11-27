@@ -22,3 +22,7 @@ spring:
 
 # 테스트용 JWT 비밀키 (실제 키와 다른 값, 32바이트 이상)
 JWT_SECRET: lexivault-test-secret-key-0123456789-abcdef
+
+# 테스트에서는 실제 인터넷에 요청하지 않도록 자동 가져오기 끔 (필요한 테스트는 PageFetcher를 가짜로 바꿔 직접 호출)
+link-archive:
+  auto-fetch: false

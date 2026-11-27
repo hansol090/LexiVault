@@ -64,3 +64,20 @@ export function setPinned(id, pinned) {
 export function deleteDocument(id) {
   return request(`/documents/${id}`, { method: 'DELETE' })
 }
+
+// 링크 보관본 조회 ({ status: 'NONE'|'PENDING'|'SUCCESS'|'FAILED', siteName, title, description, imageUrl, bodyText, ... })
+export function getArchive(id) {
+  return request(`/documents/${id}/archive`)
+}
+
+// 링크 다시 가져오기 (서버가 지금 바로 페이지를 가져와 보관본 갱신)
+export function refetchArchive(id) {
+  return request(`/documents/${id}/archive`, { method: 'POST' })
+}
+
+// 이미 저장한 링크인지 확인 ({ exists, documentId, title }), excludeId: 수정 중인 자기 자신 제외
+export function checkDuplicate(url, excludeId) {
+  const params = new URLSearchParams({ url })
+  if (excludeId) params.set('excludeId', excludeId)
+  return request(`/documents/duplicate?${params}`)
+}

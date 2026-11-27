@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -41,14 +42,19 @@ public class DocumentService {
     // 태그를 찾고 새로 만들기 위한 리포지토리
     private final TagRepository tagRepository;
 
+    // 링크 자료의 미리보기·본문 보관 요청
+    private final LinkArchiveService linkArchiveService;
+
     // 스프링이 리포지토리들을 자동으로 넣어 주는 생성자 주입
     public DocumentService(
             DocumentRepository documentRepository,
             UserRepository userRepository,
-            TagRepository tagRepository) {
+            TagRepository tagRepository,
+            LinkArchiveService linkArchiveService) {
         this.documentRepository = documentRepository;
         this.userRepository = userRepository;
         this.tagRepository = tagRepository;
+        this.linkArchiveService = linkArchiveService;
     }
 
     // 문서 등록
@@ -72,6 +78,11 @@ public class DocumentService {
 
         // DB에 저장하고, 저장된 결과를 응답 DTO로 변환해 반환
         Document savedDocument = documentRepository.save(document);
+
+        // 링크 자료면 미리보기·본문 보관 요청 (커밋 후 백그라운드에서 가져옴)
+        if (savedDocument.getSourceUrl() != null) {
+            linkArchiveService.requestArchive(savedDocument);
+        }
         return DocumentResponse.from(savedDocument);
     }
 
@@ -172,6 +183,8 @@ public class DocumentService {
     public DocumentResponse updateDocument(Long id, Long userId, DocumentRequest request) {
         // 수정할 내 문서 찾기 (없거나 남의 문서면 404)
         Document document = findMyDocument(id, userId);
+        // 수정 전 주소 (링크가 바뀌었는지 비교용)
+        String previousUrl = document.getSourceUrl();
 
         // 엔티티의 update 메서드로 값 변경 (영속 상태라 save() 없이도 커밋 때 UPDATE가 실행됨 = 변경 감지)
         document.update(
@@ -187,6 +200,15 @@ public class DocumentService {
         // 변경 내용을 지금 바로 DB에 반영 → 이때 @PreUpdate가 실행되어 updatedAt이 새 시각으로 바뀜
         // (flush 없이 DTO를 만들면 응답에 '수정 전 시각'이 담기던 문제를 해결)
         documentRepository.flush();
+
+        // 링크가 바뀌었으면: 지웠으면 보관본 삭제, 새 주소면 다시 가져오기 요청
+        if (!Objects.equals(previousUrl, document.getSourceUrl())) {
+            if (document.getSourceUrl() == null) {
+                linkArchiveService.removeArchive(document.getId());
+            } else {
+                linkArchiveService.requestArchive(document);
+            }
+        }
 
         // 수정 시각까지 반영된 문서를 응답 DTO로 변환해 반환
         return DocumentResponse.from(document);
