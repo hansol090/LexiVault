@@ -4,6 +4,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getDocuments, setPinned } from '../api/documents'
 import { getTags, renameTag, deleteTag } from '../api/tags'
+import { getTodayReviews } from '../api/reviews'
 import { logout, getCurrentUser } from '../api/auth'
 // Markdown 본문을 카드 미리보기용 일반 글자로 바꾸는 함수
 import { markdownToPlainText } from '@/utils/markdown'
@@ -182,6 +183,23 @@ async function loadMore() {
   } finally {
     isLoadingMore.value = false
   }
+}
+
+// 오늘 복습할 자료 수 (사이드바 배지, 0이면 배지 숨김)
+const reviewCount = ref(0)
+
+// 오늘 복습 개수 불러오기 (실패해도 대시보드는 그대로 보이게 조용히 넘어감)
+async function loadReviewCount() {
+  try {
+    reviewCount.value = (await getTodayReviews()).count
+  } catch (error) {
+    console.error('복습 개수 조회 오류:', error)
+  }
+}
+
+// 오늘 복습 화면으로
+function openReviews() {
+  router.push('/reviews')
 }
 
 // 사이드바용 내 태그 목록 조회 (실패해도 문서 목록은 보여야 하므로 에러를 화면에 띄우지 않음)
@@ -365,6 +383,7 @@ onBeforeUnmount(() => {
 onMounted(() => {
   loadDocuments()
   loadTags()
+  loadReviewCount()
 })
 </script>
 
@@ -385,6 +404,12 @@ onMounted(() => {
         <button class="nav-item" :class="{ active: !selectedTag && !searchKeyword }" @click="showAll">
           <span class="nav-icon">▦</span>
           <span>전체 자료</span>
+        </button>
+        <!-- 오늘 복습: 복습할 자료가 있으면 개수 배지 -->
+        <button class="nav-item" @click="openReviews">
+          <span class="nav-icon">↻</span>
+          <span class="nav-label">오늘 복습</span>
+          <span v-if="reviewCount" class="nav-count review-count">{{ reviewCount }}</span>
         </button>
       </nav>
 
@@ -854,6 +879,12 @@ onMounted(() => {
 .tag-edit-input:focus {
   border-color: #7865df;
   box-shadow: 0 0 0 3px #7865df22;
+}
+
+/* 오늘 복습 배지: 할 일이 있다는 걸 눈에 띄게 */
+.review-count {
+  background: #7865df;
+  color: white;
 }
 
 /* 태그가 없을 때 안내 문구 */

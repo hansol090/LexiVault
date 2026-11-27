@@ -5,6 +5,8 @@ import DocumentCreate from '../views/DocumentCreate.vue'
 import LoginView from '../views/LoginView.vue'
 import SignupView from '../views/SignupView.vue'
 import DocumentDetail from '../views/DocumentDetail.vue'
+// 오늘 복습 화면 (처음 화면이 아니라 들어갈 때 불러오는 지연 로딩)
+const ReviewView = () => import('../views/ReviewView.vue')
 // 토큰 키 이름, 로그인 정보 삭제 함수, 토큰 재발급 함수
 import { TOKEN_KEY, clearAuth, refreshAccessToken } from '../api/client'
 // 토큰 만료 확인 함수
@@ -31,6 +33,12 @@ const routes = [
     path: '/documents/new',
     name: 'document-create',
     component: DocumentCreate,
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/reviews',
+    name: 'reviews',
+    component: ReviewView,
     meta: { requiresAuth: true },
   },
   {

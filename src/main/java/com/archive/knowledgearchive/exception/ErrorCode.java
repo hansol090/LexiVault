@@ -29,6 +29,9 @@ public enum ErrorCode {
     // 404: 태그가 없거나 다른 사용자의 태그임
     TAG_NOT_FOUND(HttpStatus.NOT_FOUND, "태그를 찾을 수 없습니다."),
 
+    // 404: 복습 목록에 없는 자료에 복습 결과를 보냄
+    REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "복습 목록에 없는 자료입니다."),
+
     // 404: 존재하지 않는 API 주소로 요청
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 주소를 찾을 수 없습니다."),
 
@@ -37,6 +40,9 @@ public enum ErrorCode {
 
     // 409: 이미 가입된 이메일로 회원가입 시도
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 가입된 이메일입니다."),
+
+    // 409: 아직 복습할 날이 아님 (미리 눌러 단계를 올리는 것 방지)
+    REVIEW_NOT_DUE(HttpStatus.CONFLICT, "아직 복습할 날이 아니에요."),
 
     // 409: DB 제약 조건 위반 (동시 가입으로 유니크 제약에 걸리는 경우 등)
     DATA_CONFLICT(HttpStatus.CONFLICT, "이미 존재하거나 저장할 수 없는 데이터입니다."),

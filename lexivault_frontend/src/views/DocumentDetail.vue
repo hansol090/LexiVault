@@ -7,6 +7,8 @@ import TagInput from '@/components/TagInput.vue'
 // Markdown 작성기(수정 모드)와 Markdown 표시(보기 모드)
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
+// 복습 패널 (복습 시작·중단, 오늘이면 기억났어요/헷갈려요)
+import ReviewPanel from '@/components/ReviewPanel.vue'
 // 이전 화면(태그 필터 등)을 유지한 채 돌아가는 함수
 import { goBackOr } from '@/utils/navigation'
 
@@ -245,6 +247,9 @@ watch(
                         · 최종 수정: {{ formatDate(doc.updatedAt) }}
                     </template>
                 </p>
+
+                <!-- 간격 반복 복습 -->
+                <ReviewPanel :document-id="doc.id" />
 
                 <div class="actions">
                     <button class="primary-button" @click="startEditing">
