@@ -7,6 +7,9 @@ import SignupView from '../views/SignupView.vue'
 import DocumentDetail from '../views/DocumentDetail.vue'
 // 오늘 복습 화면 (처음 화면이 아니라 들어갈 때 불러오는 지연 로딩)
 const ReviewView = () => import('../views/ReviewView.vue')
+// 웹 클리퍼 저장 창(북마클릿이 여는 팝업)과 설치 안내 화면 (지연 로딩)
+const ClipView = () => import('../views/ClipView.vue')
+const ClipperGuideView = () => import('../views/ClipperGuideView.vue')
 // 토큰 키 이름, 로그인 정보 삭제 함수, 토큰 재발급 함수
 import { TOKEN_KEY, clearAuth, refreshAccessToken } from '../api/client'
 // 토큰 만료 확인 함수
@@ -39,6 +42,18 @@ const routes = [
     path: '/reviews',
     name: 'reviews',
     component: ReviewView,
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/clip',
+    name: 'clip',
+    component: ClipView,
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/clipper',
+    name: 'clipper',
+    component: ClipperGuideView,
     meta: { requiresAuth: true },
   },
   {

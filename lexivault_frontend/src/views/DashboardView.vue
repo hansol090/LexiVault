@@ -411,6 +411,11 @@ onMounted(() => {
           <span class="nav-label">오늘 복습</span>
           <span v-if="reviewCount" class="nav-count review-count">{{ reviewCount }}</span>
         </button>
+        <!-- 웹 클리퍼 설치 안내 -->
+        <button class="nav-item" @click="router.push('/clipper')">
+          <span class="nav-icon">✂</span>
+          <span class="nav-label">웹 클리퍼</span>
+        </button>
       </nav>
 
       <!-- TAGS 라벨 + 관리 모드 전환 버튼 (태그가 있을 때만) -->
