@@ -44,6 +44,10 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost}
       # Swagger 공개 여부 (기본 꺼짐)
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      # AI 요약 (Gemini API 키, 비워 두면 AI 기능 꺼짐) / 모델 이름 / 사용자당 하루 횟수
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-20}
     depends_on:
       # DB의 healthcheck가 성공한 뒤에 시작 (DB 준비 전에 접속하다 실패하는 것 방지)
       db:

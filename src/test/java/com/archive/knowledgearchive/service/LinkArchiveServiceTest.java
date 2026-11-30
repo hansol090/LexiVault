@@ -1,6 +1,7 @@
 package com.archive.knowledgearchive.service;
 
 import com.archive.knowledgearchive.dto.ArchiveResponse;
+import com.archive.knowledgearchive.dto.ClientPreviewRequest;
 import com.archive.knowledgearchive.dto.DocumentRequest;
 import com.archive.knowledgearchive.dto.DocumentResponse;
 import com.archive.knowledgearchive.dto.DuplicateResponse;
@@ -260,5 +261,50 @@ class LinkArchiveServiceTest {
         assertThat(archive.status()).isEqualTo("SUCCESS");
         assertThat(archive.title()).isEqualTo("예전 링크");
         assertThat(archive.lastCheckedAt()).isNotNull();
+    }
+
+    // ===== 웹 클리퍼가 보낸 미리보기 =====
+
+    @Test
+    @DisplayName("서버 가져오기가 막힌(403) 링크는 클리퍼가 보낸 미리보기로 채우고, 이상한 이미지 주소는 버린다")
+    void clientPreviewFillsBlockedLink() {
+        DocumentResponse link = createLink("https://blog.test/blocked");
+        willThrow(new LinkFetchException("이 사이트는 자동 가져오기를 막고 있어요 (HTTP 403).",
+                LinkFetchException.Reason.RESTRICTED)).given(pageFetcher).fetch(anyString());
+        linkArchiveService.archive(link.id());
+
+        ArchiveResponse result = linkArchiveService.applyClientPreview(link.id(), owner.getId(),
+                new ClientPreviewRequest("open CV 기초", "OpenCV 복습", "javascript:alert(1)", "티스토리"));
+
+        assertThat(result.status()).isEqualTo("SUCCESS");
+        assertThat(result.title()).isEqualTo("open CV 기초");
+        assertThat(result.siteName()).isEqualTo("티스토리");
+        assertThat(result.imageUrl()).isNull();
+        assertThat(result.broken()).isFalse();
+    }
+
+    @Test
+    @DisplayName("서버가 이미 가져온 보관본이 있으면 클리퍼 미리보기로 덮어쓰지 않는다")
+    void clientPreviewDoesNotOverwriteServerArchive() {
+        DocumentResponse link = createLink("https://blog.test/post");
+        givenPage("https://blog.test/post", "<html><head><title>서버가 가져온 제목</title></head><body><p>본문</p></body></html>");
+        linkArchiveService.archive(link.id());
+
+        ArchiveResponse result = linkArchiveService.applyClientPreview(link.id(), owner.getId(),
+                new ClientPreviewRequest("클리퍼 제목", null, null, null));
+
+        assertThat(result.title()).isEqualTo("서버가 가져온 제목");
+        assertThat(result.bodyText()).isEqualTo("본문");
+    }
+
+    @Test
+    @DisplayName("다른 사용자의 자료에는 미리보기를 보낼 수 없다 (404)")
+    void clientPreviewOtherUser() {
+        DocumentResponse link = createLink("https://blog.test/post");
+
+        assertThatThrownBy(() -> linkArchiveService.applyClientPreview(link.id(), other.getId(),
+                new ClientPreviewRequest("제목", null, null, null)))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.DOCUMENT_NOT_FOUND);
     }
 }

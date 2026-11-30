@@ -24,6 +24,10 @@ public class PageFetcher {
     // 리다이렉트는 최대 3번까지 따라감
     private static final int MAX_REDIRECTS = 3;
 
+    // 요청에 붙일 User-Agent: 일반 크롬과 같은 형식 + 우리 서비스 이름 (링크 미리보기 서비스들이 흔히 쓰는 방식)
+    private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            + "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 LexiVaultBot/1.0";
+
     // 최대 2MB만 읽음 (거대한 파일로 서버 메모리를 채우는 것 방지)
     private static final int MAX_BYTES = 2_000_000;
 
@@ -78,7 +82,12 @@ public class PageFetcher {
 
             try (InputStream body = response.body()) {
                 if (status >= 400) {
-                    throw new LinkFetchException("페이지가 응답하지 않아요 (HTTP " + status + ").", reasonOf(status));
+                    LinkFetchException.Reason reason = reasonOf(status);
+                    // 401·403·429는 페이지가 없는 게 아니라 사이트가 자동 접근을 막은 것 → 대안(웹 클리퍼)을 안내
+                    String message = reason == LinkFetchException.Reason.RESTRICTED
+                            ? "이 사이트는 자동 가져오기를 막고 있어요 (HTTP " + status + "). 그 페이지에서 웹 클리퍼를 누르면 미리보기를 채울 수 있어요."
+                            : "페이지가 응답하지 않아요 (HTTP " + status + ").";
+                    throw new LinkFetchException(message, reason);
                 }
                 // HTML만 처리 (PDF·이미지·동영상은 미리보기를 만들지 않음)
                 String contentType = response.headers().firstValue("Content-Type").orElse("");
@@ -103,8 +112,10 @@ public class PageFetcher {
     private HttpResponse<InputStream> send(URI uri) {
         HttpRequest request = HttpRequest.newBuilder(uri)
                 .timeout(REQUEST_TIMEOUT)
-                .header("User-Agent", "Mozilla/5.0 (compatible; LexiVaultBot/1.0)")
-                .header("Accept", "text/html,application/xhtml+xml")
+                // 브라우저 형식의 User-Agent (끝에 LexiVaultBot으로 출처는 밝힘)
+                // "compatible; ~Bot" 형식만 보내면 티스토리 등 일부 사이트가 로봇으로 보고 403으로 막음
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("Accept-Language", "ko,en;q=0.8")
                 .GET()
                 .build();

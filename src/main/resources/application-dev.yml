@@ -14,3 +14,5 @@ logging:
   level:
     # 실행되는 SQL을 로그로 출력 (show-sql 대신 로거를 써서 프로필별로 켜고 끌 수 있게)
     org.hibernate.SQL: debug
+    # AI(Gemini) 원본 응답 확인용 (개발에서만)
+    com.archive.knowledgearchive.ai: debug

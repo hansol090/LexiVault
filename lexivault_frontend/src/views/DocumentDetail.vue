@@ -21,6 +21,8 @@ import { toast } from '@/composables/useToast'
 import { confirmDialog } from '@/composables/useConfirm'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import NotFoundView from '@/views/NotFoundView.vue'
+// AI 요약·태그 추천
+import AiSummaryPanel from '@/components/AiSummaryPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -151,6 +153,23 @@ async function togglePin() {
         toast.success(doc.value.pinned ? '대시보드 맨 위에 고정했어요.' : '고정을 해제했어요.')
     } catch (error) {
         toast.error(error.message || '즐겨찾기를 바꾸지 못했습니다.')
+    }
+}
+
+// AI가 추천한 태그를 자료에 추가 (나머지 값은 그대로 두고 태그 목록만 늘려서 수정 요청)
+async function addSuggestedTag(tag) {
+    try {
+        doc.value = await updateDocument(doc.value.id, {
+            title: doc.value.title,
+            content: doc.value.content,
+            sourceUrl: doc.value.sourceUrl,
+            tags: [...doc.value.tags, tag],
+        })
+        // 수정 폼도 최신 값으로
+        resetEditForm()
+        toast.success(`#${tag} 태그를 붙였어요.`)
+    } catch (error) {
+        toast.error(error.message || '태그를 추가하지 못했습니다.')
     }
 }
 
@@ -289,6 +308,10 @@ watch(
 
                 <!-- 본문을 Markdown 서식으로 표시 (DOMPurify로 정화한 HTML) -->
                 <MarkdownView class="document-content" :source="doc.content" />
+
+                <!-- AI 요약·추천 태그 (서버에 AI가 설정되지 않았으면 숨김) -->
+                <AiSummaryPanel :document-id="doc.id" :attached-tags="doc.tags || []" :version="doc.updatedAt || ''"
+                    @add-tag="addSuggestedTag" />
 
                 <!-- 등록일, 그리고 수정된 적이 있으면 최종 수정일도 함께 표시 -->
                 <p v-if="doc.createdAt" class="date">

@@ -35,6 +35,25 @@ public enum ErrorCode {
     // 404: 복습 목록에 없는 자료에 복습 결과를 보냄
     REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "복습 목록에 없는 자료입니다."),
 
+    // ===== AI 요약 =====
+    // 429: 사용자 하루 AI 사용 횟수 초과
+    AI_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "오늘 AI 사용 횟수를 모두 썼어요. 내일 다시 시도해 주세요."),
+
+    // 429: Gemini 무료 등급 한도 초과 (분당·일일)
+    AI_QUOTA_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "AI 서비스 사용량이 잠시 꽉 찼어요. 잠시 후 다시 시도해 주세요."),
+
+    // 502: AI가 약속한 형식(JSON)으로 답하지 않음
+    AI_BAD_RESPONSE(HttpStatus.BAD_GATEWAY, "AI 응답을 이해하지 못했어요. 다시 시도해 주세요."),
+
+    // 503: 서버에 AI(API 키)가 설정되지 않음
+    AI_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "AI 기능이 설정되지 않았어요."),
+
+    // 503: Gemini 서버가 일시적으로 붐빔 (재시도까지 실패)
+    AI_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "AI 서비스가 잠시 붐벼요. 조금 뒤에 다시 시도해 주세요."),
+
+    // 503: AI 서비스 연결 실패·시간 초과·키 오류
+    AI_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI 서비스에 연결하지 못했어요. 잠시 후 다시 시도해 주세요."),
+
     // 404: 존재하지 않는 API 주소로 요청
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 주소를 찾을 수 없습니다."),
 

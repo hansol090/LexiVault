@@ -1,6 +1,7 @@
 package com.archive.knowledgearchive.service;
 
 import com.archive.knowledgearchive.dto.ArchiveResponse;
+import com.archive.knowledgearchive.dto.ClientPreviewRequest;
 import com.archive.knowledgearchive.dto.DuplicateResponse;
 import com.archive.knowledgearchive.entity.ArchiveStatus;
 import com.archive.knowledgearchive.entity.Document;
@@ -181,6 +182,48 @@ public class LinkArchiveService {
         }
         archive(documentId);
         return getArchive(documentId, userId);
+    }
+
+    // 웹 클리퍼가 브라우저에서 읽어 보낸 미리보기 저장
+    // 서버가 직접 가져오기에 성공한 보관본이 있으면 그쪽을 우선하고 이 값은 쓰지 않음
+    // (사이트에 따로 요청하는 게 아니라, 사용자가 이미 브라우저로 보고 있는 페이지의 정보를 받는 것)
+    @Transactional
+    public ArchiveResponse applyClientPreview(Long documentId, Long userId, ClientPreviewRequest request) {
+        Document document = findMyDocument(documentId, userId);
+        if (document.getSourceUrl() == null) {
+            throw new CustomException(ErrorCode.NOT_A_LINK);
+        }
+        LinkArchive archive = linkArchiveRepository.findByDocument_Id(documentId)
+                .orElseGet(() -> linkArchiveRepository.save(new LinkArchive(document)));
+        // 이미 서버가 가져온 보관본(본문 포함)이 있으면 그대로
+        if (archive.getStatus() == ArchiveStatus.SUCCESS) {
+            return ArchiveResponse.from(archive);
+        }
+        String title = blankToNull(request.title());
+        String imageUrl = safeImageUrl(request.imageUrl());
+        // 쓸 만한 정보가 하나도 없으면 저장하지 않음
+        if (title == null && imageUrl == null && blankToNull(request.description()) == null) {
+            return ArchiveResponse.from(archive);
+        }
+        // 본문은 없음 (브라우저에서 받은 건 미리보기 정보뿐)
+        LinkMetadata metadata = new LinkMetadata(
+                blankToNull(request.siteName()), title, blankToNull(request.description()), imageUrl, null);
+        archive.markSuccess(document.getSourceUrl(), metadata, LocalDateTime.now(clock));
+        return ArchiveResponse.from(archive);
+    }
+
+    // 사용자가 보낸 이미지 주소는 http(s)만 허용 (javascript:, data: 등 차단)
+    private static String safeImageUrl(String url) {
+        String value = blankToNull(url);
+        if (value == null) {
+            return null;
+        }
+        String lower = value.toLowerCase(java.util.Locale.ROOT);
+        return lower.startsWith("http://") || lower.startsWith("https://") ? value : null;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     // 이미 저장한 링크인지 확인 (정규화한 주소로 비교, excludeId: 수정 중인 자기 자신은 제외)

@@ -81,3 +81,9 @@ export function checkDuplicate(url, excludeId) {
   if (excludeId) params.set('excludeId', excludeId)
   return request(`/documents/duplicate?${params}`)
 }
+
+// 웹 클리퍼가 브라우저에서 읽은 미리보기 저장 ({ title, description, imageUrl, siteName })
+// 서버가 사이트에서 직접 가져오지 못할 때(403 등) 대신 쓰임, 서버가 이미 가져왔으면 바뀌지 않음
+export function saveClientPreview(id, preview) {
+  return request(`/documents/${id}/archive/preview`, { method: 'PUT', body: preview })
+}

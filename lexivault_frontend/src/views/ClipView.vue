@@ -3,7 +3,7 @@
 // 북마클릿이 작은 팝업 창으로 열고, 미리 채워진 내용에 태그만 붙여 바로 저장
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { createDocument } from '@/api/documents'
+import { createDocument, saveClientPreview } from '@/api/documents'
 import TagInput from '@/components/TagInput.vue'
 import { toQuote } from '@/utils/clipper'
 // 이미 저장한 링크인지 확인 + 안내 문구
@@ -26,6 +26,12 @@ const isSaving = ref(false)
 const errorMessage = ref('')
 // 저장 완료된 자료 ID (있으면 완료 화면)
 const savedId = ref(null)
+// 완료 화면 제목 (새로 저장 / 기존 자료에 미리보기만 채움)
+const doneTitle = ref('저장했어요')
+// 북마클릿이 페이지에서 읽어 온 미리보기 정보 (og 태그)
+const preview = ref({ title: '', description: '', imageUrl: '', siteName: '' })
+// 미리보기 정보가 하나라도 있는지
+const hasPreview = () => Object.values(preview.value).some((value) => value)
 // 이 창이 북마클릿의 팝업인지 (팝업이면 "창 닫기"가 동작함)
 const isPopup = window.opener != null
 
@@ -42,7 +48,46 @@ onMounted(() => {
   form.value.title = (title || url).slice(0, 200)
   // 선택한 글이 있으면 인용문으로 본문에
   form.value.content = text.trim() ? toQuote(text) + '\n\n' : ''
+  // 페이지의 og 태그 (예전 버전 북마클릿이면 비어 있음)
+  preview.value = {
+    title: queryText('ogTitle'),
+    description: queryText('ogDesc'),
+    imageUrl: queryText('ogImage'),
+    siteName: queryText('ogSite'),
+  }
 })
+
+// 미리보기 정보를 서버에 보내기 (실패해도 자료 저장은 이미 끝났으므로 조용히 넘어감)
+async function sendPreview(documentId) {
+  if (!hasPreview()) return
+  try {
+    await saveClientPreview(documentId, preview.value)
+  } catch (error) {
+    console.error('미리보기 저장 오류:', error)
+  }
+}
+
+// 완료 화면으로 (팝업이면 잠시 뒤 자동으로 닫힘)
+function finish(documentId, title) {
+  savedId.value = documentId
+  doneTitle.value = title
+  if (isPopup) {
+    setTimeout(() => window.close(), 1500)
+  }
+}
+
+// 이미 저장한 링크면: 새로 만들지 않고 그 자료에 미리보기만 채움 (서버가 못 가져온 자료를 살릴 때)
+async function fillExistingPreview() {
+  isSaving.value = true
+  try {
+    await saveClientPreview(duplicate.value.documentId, preview.value)
+    finish(duplicate.value.documentId, '미리보기를 채웠어요')
+  } catch (error) {
+    errorMessage.value = error.message || '미리보기를 저장하지 못했습니다.'
+  } finally {
+    isSaving.value = false
+  }
+}
 
 // 저장
 async function save() {
@@ -68,11 +113,9 @@ async function save() {
       content: form.value.content.trim(),
       tags: form.value.tags,
     })
-    savedId.value = saved.id
-    // 팝업이면 잠시 뒤 자동으로 닫힘 (원래 보던 페이지로 바로 돌아가도록)
-    if (isPopup) {
-      setTimeout(() => window.close(), 1500)
-    }
+    // 브라우저에서 읽은 미리보기도 함께 (서버가 사이트에서 직접 가져오면 그쪽이 우선)
+    await sendPreview(saved.id)
+    finish(saved.id, '저장했어요')
   } catch (error) {
     errorMessage.value = error.message || '저장하지 못했습니다.'
   } finally {
@@ -105,7 +148,7 @@ function openSaved() {
     <!-- 저장 완료 -->
     <section v-if="savedId" class="done">
       <div class="done-icon">✓</div>
-      <h1>저장했어요</h1>
+      <h1>{{ doneTitle }}</h1>
       <p v-if="isPopup">이 창은 곧 닫혀요.</p>
       <div class="actions">
         <button type="button" class="secondary" @click="openSaved">저장한 자료 보기</button>
@@ -123,6 +166,11 @@ function openSaved() {
       <label for="clip-url">URL</label>
       <input id="clip-url" v-model="form.sourceUrl" type="url" maxlength="2048" />
       <DuplicateNotice v-if="duplicate" :duplicate="duplicate" />
+      <!-- 이미 저장한 링크 + 페이지에서 읽은 미리보기가 있으면: 새로 저장하지 않고 미리보기만 채우기 -->
+      <button v-if="duplicate && hasPreview()" type="button" class="fill-button" :disabled="isSaving"
+        @click="fillExistingPreview">
+        새로 저장하지 않고, 그 자료에 미리보기만 채우기
+      </button>
 
       <label for="clip-content">메모 <small>(선택한 글은 인용으로 들어가요)</small></label>
       <textarea id="clip-content" v-model="form.content" rows="8" placeholder="이 페이지를 저장하는 이유를 적어 두세요."></textarea>
@@ -224,6 +272,17 @@ function openSaved() {
 .primary:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.fill-button {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid #f1d58a;
+  border-radius: 8px;
+  background: #fffaf0;
+  color: #8a5a00;
+  font-size: 13px;
+  cursor: pointer;
 }
 
 .error {

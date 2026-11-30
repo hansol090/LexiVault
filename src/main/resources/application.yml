@@ -59,3 +59,14 @@ link-check:
   enabled: ${LINK_CHECK_ENABLED:true}
   cron: "0 30 4 * * *"
   batch-size: 100
+
+# AI 요약·태그 추천 (Google Gemini API)
+# API 키가 비어 있으면 AI 기능이 꺼지고 화면에서도 패널이 숨겨짐
+gemini:
+  api-key: ${GEMINI_API_KEY:}
+  # 모델은 주기적으로 종료되므로 환경 변수로 바꿀 수 있게 둠 (gemini-2.5-flash는 2026.10.16 종료)
+  model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+  base-url: https://generativelanguage.googleapis.com/v1beta
+ai:
+  # 사용자 한 명이 하루에 AI를 부를 수 있는 횟수 (무료 한도 보호)
+  daily-limit-per-user: ${AI_DAILY_LIMIT:20}
