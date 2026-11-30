@@ -126,8 +126,11 @@ export async function request(path, { method = 'GET', body, auth = true, retry =
   // 요청 헤더를 담을 객체
   const headers = {}
 
-  // 보낼 데이터가 있으면 JSON 형식이라고 알림
-  if (body !== undefined) {
+  // 파일 업로드(FormData)인지: 이때는 Content-Type을 브라우저가 경계값(boundary)과 함께 직접 정하게 비워 둠
+  const isFormData = body instanceof FormData
+
+  // 보낼 데이터가 있으면 JSON 형식이라고 알림 (FormData는 제외)
+  if (body !== undefined && !isFormData) {
     headers['Content-Type'] = 'application/json'
   }
 
@@ -147,7 +150,7 @@ export async function request(path, { method = 'GET', body, auth = true, retry =
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
     })
   } catch {
     // 서버가 꺼져 있거나 네트워크가 끊긴 경우 (영어 오류 대신 한글 안내)

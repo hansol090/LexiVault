@@ -70,3 +70,12 @@ gemini:
 ai:
   # 사용자 한 명이 하루에 AI를 부를 수 있는 횟수 (무료 한도 보호)
   daily-limit-per-user: ${AI_DAILY_LIMIT:20}
+
+# 이미지 업로드
+spring.servlet.multipart:
+  # 한 장 5MB (서비스에서도 한 번 더 검사), 요청 전체는 약간 여유
+  max-file-size: 5MB
+  max-request-size: 6MB
+file:
+  # 저장 폴더 (도커에서는 볼륨에 연결된 /app/uploads)
+  storage-dir: ${FILE_STORAGE_DIR:./uploads}

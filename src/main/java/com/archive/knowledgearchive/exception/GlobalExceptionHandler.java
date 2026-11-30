@@ -10,6 +10,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
@@ -73,6 +74,12 @@ public class GlobalExceptionHandler {
     }
 
     // DB 제약 조건 위반 (동시에 같은 이메일로 가입해 유니크 제약에 걸린 경우 등)
+    // 업로드 크기 초과 (Spring의 multipart 제한에 걸림 → 컨트롤러까지 오지 않음)
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleMaxUploadSize(MaxUploadSizeExceededException e) {
+        return toResponse(ErrorCode.FILE_TOO_LARGE, null);
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException e) {
         // 원인 파악용으로 서버 로그에 경고 남기기 (사용자에게는 DB 정보를 보여주지 않음)

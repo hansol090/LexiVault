@@ -36,3 +36,8 @@ gemini:
   api-key: test-key
 ai:
   daily-limit-per-user: 3
+
+# 테스트 업로드 파일은 build 폴더 아래에 (gradle clean 때 함께 지워짐), 정해진 시각의 정리 작업은 끔
+file:
+  storage-dir: build/test-uploads
+  cleanup-enabled: false

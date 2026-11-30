@@ -35,6 +35,19 @@ public enum ErrorCode {
     // 404: 복습 목록에 없는 자료에 복습 결과를 보냄
     REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "복습 목록에 없는 자료입니다."),
 
+    // ===== 이미지 업로드 =====
+    // 400: 파일이 비어 있음
+    FILE_EMPTY(HttpStatus.BAD_REQUEST, "업로드할 파일이 없어요."),
+
+    // 413: 5MB 초과
+    FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "이미지는 5MB까지 올릴 수 있어요."),
+
+    // 415: 이미지가 아님 (파일 앞부분으로 판별)
+    UNSUPPORTED_FILE_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "PNG, JPG, GIF, WebP 이미지만 올릴 수 있어요."),
+
+    // 404: 없는 이미지
+    FILE_NOT_FOUND(HttpStatus.NOT_FOUND, "이미지를 찾을 수 없어요."),
+
     // ===== AI 요약 =====
     // 429: 사용자 하루 AI 사용 횟수 초과
     AI_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "오늘 AI 사용 횟수를 모두 썼어요. 내일 다시 시도해 주세요."),

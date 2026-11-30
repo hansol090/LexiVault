@@ -28,6 +28,9 @@ WORKDIR /app
 # 관리자(root)가 아닌 일반 사용자로 실행하기 위한 계정 생성 (컨테이너가 뚫려도 피해를 줄이기 위해)
 RUN groupadd --system app && useradd --system --gid app app
 
+# 이미지 업로드 폴더를 만들고 일반 사용자에게 쓰기 권한을 줌 (도커 볼륨이 이 폴더에 연결됨)
+RUN mkdir -p /app/uploads && chown app:app /app/uploads
+
 # 1단계에서 만든 jar만 복사
 COPY --from=build /app/build/libs/*.jar app.jar
 

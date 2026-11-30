@@ -85,6 +85,8 @@ public class SecurityConfig {
                 ).permitAll()
                 // 헬스체크는 토큰 없이 호출 가능 (배포 후 자동 점검·모니터링용, 내부 정보는 응답하지 않음)
                 .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
+                // 업로드한 이미지 보기는 토큰 없이 (<img> 태그는 토큰을 못 보냄, 추측할 수 없는 UUID 주소로 보호)
+                .requestMatchers(HttpMethod.GET, "/api/files/*").permitAll()
                 // 스프링의 기본 에러 경로도 허용 (컨트롤러 밖에서 난 에러가 /error로 넘어올 때 401로 바뀌지 않도록)
                 .requestMatchers("/error").permitAll()
                 // API 문서 화면(Swagger UI)과 문서 데이터(/v3/api-docs)는 토큰 없이 열람 가능

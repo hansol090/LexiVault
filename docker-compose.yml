@@ -48,6 +48,10 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-20}
+      # 업로드한 이미지 저장 폴더 (아래 uploads 볼륨에 연결 → 컨테이너를 새로 만들어도 유지)
+      FILE_STORAGE_DIR: /app/uploads
+    volumes:
+      - uploads:/app/uploads
     depends_on:
       # DB의 healthcheck가 성공한 뒤에 시작 (DB 준비 전에 접속하다 실패하는 것 방지)
       db:
@@ -73,3 +77,5 @@ services:
 # 이름 있는 볼륨 (DB 데이터 보관 장소, docker compose down 해도 남음 / down -v 하면 삭제)
 volumes:
   db-data:
+  # 업로드한 이미지 보관 장소
+  uploads:

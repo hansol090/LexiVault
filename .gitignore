@@ -57,3 +57,6 @@ application-local.yaml
 .metadata/
 node_modules/
 dist/
+
+# 로컬에서 업로드한 이미지
+uploads/
