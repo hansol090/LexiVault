@@ -1,6 +1,7 @@
 package com.archive.knowledgearchive.service;
 
 import com.archive.knowledgearchive.dto.ReviewItemResponse;
+import com.archive.knowledgearchive.dto.ReviewListResponse;
 import com.archive.knowledgearchive.dto.ReviewResponse;
 import com.archive.knowledgearchive.dto.TodayReviewResponse;
 import com.archive.knowledgearchive.entity.Document;
@@ -104,6 +105,16 @@ public class ReviewService {
                 .toList();
         long count = reviewScheduleRepository.countByUser_IdAndNextReviewOnLessThanEqual(userId, today);
         return new TodayReviewResponse(count, items);
+    }
+
+    // 복습 전체 목록 (복습 화면): 오늘 할 것과 예정된 것을 모두, 다음 복습일 순
+    public ReviewListResponse getAllReviews(Long userId) {
+        LocalDate today = today();
+        List<ReviewItemResponse> items = reviewScheduleRepository.findAllWithDocument(userId).stream()
+                .map(schedule -> ReviewItemResponse.from(schedule, today))
+                .toList();
+        long dueCount = items.stream().filter(ReviewItemResponse::due).count();
+        return new ReviewListResponse(dueCount, ReviewSchedule.MAX_STEP, items);
     }
 
     // 사용자 시간대(한국) 기준 오늘 날짜

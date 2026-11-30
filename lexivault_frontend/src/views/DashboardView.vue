@@ -424,10 +424,10 @@ onMounted(() => {
           <span class="nav-icon">▦</span>
           <span>전체 자료</span>
         </button>
-        <!-- 오늘 복습: 복습할 자료가 있으면 개수 배지 -->
+        <!-- 복습: 오늘 복습할 자료가 있으면 개수 배지 (화면에서는 예정된 복습도 볼 수 있음) -->
         <button class="nav-item" @click="openReviews">
           <span class="nav-icon">↻</span>
-          <span class="nav-label">오늘 복습</span>
+          <span class="nav-label">복습</span>
           <span v-if="reviewCount" class="nav-count review-count">{{ reviewCount }}</span>
         </button>
         <!-- 웹 클리퍼 설치 안내 -->

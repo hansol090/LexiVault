@@ -1,6 +1,7 @@
 package com.archive.knowledgearchive.service;
 
 import com.archive.knowledgearchive.dto.DocumentRequest;
+import com.archive.knowledgearchive.dto.ReviewListResponse;
 import com.archive.knowledgearchive.dto.ReviewResponse;
 import com.archive.knowledgearchive.dto.TodayReviewResponse;
 import com.archive.knowledgearchive.entity.User;
@@ -199,5 +200,26 @@ class ReviewServiceTest {
 
         assertThat(reviewService.getReview(stopped, owner.getId()).active()).isFalse();
         assertThat(reviewScheduleRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("복습 전체 목록에는 오늘 할 것과 예정된 것이 모두 다음 복습일 순으로 나오고, 남의 복습은 없다")
+    void allReviews() {
+        Long older = createDoc("오늘 할 자료");
+        reviewService.startReview(older, owner.getId());
+        clock.plusDays(1);
+        // 하루 지난 뒤 등록 → 내일이 첫 복습 (아직 예정)
+        Long newer = createDoc("예정된 자료");
+        reviewService.startReview(newer, owner.getId());
+
+        ReviewListResponse all = reviewService.getAllReviews(owner.getId());
+
+        assertThat(all.dueCount()).isEqualTo(1);
+        assertThat(all.maxStep()).isEqualTo(5);
+        assertThat(all.items()).extracting("title").containsExactly("오늘 할 자료", "예정된 자료");
+        assertThat(all.items()).extracting("due").containsExactly(true, false);
+        // 예정된 자료는 하루 남음 → overdueDays = -1
+        assertThat(all.items().get(1).overdueDays()).isEqualTo(-1L);
+        assertThat(reviewService.getAllReviews(other.getId()).items()).isEmpty();
     }
 }

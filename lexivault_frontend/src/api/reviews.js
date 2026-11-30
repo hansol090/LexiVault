@@ -21,6 +21,11 @@ export function submitReviewResult(documentId, remembered) {
   return request(`/documents/${documentId}/review/result`, { method: 'POST', body: { remembered } })
 }
 
+// 복습 전체 목록 ({ dueCount, maxStep, items: [{ documentId, title, step, nextReviewOn, overdueDays, due }] })
+export function getAllReviews() {
+  return request('/reviews')
+}
+
 // 오늘 복습할 자료 ({ count, items: [{ documentId, title, sourceUrl, step, nextReviewOn, overdueDays }] })
 export function getTodayReviews() {
   return request('/reviews/today')

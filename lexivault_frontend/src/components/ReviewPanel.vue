@@ -2,7 +2,7 @@
 // 자료 상세 화면의 복습 패널: 복습 시작·중단, 오늘이면 "기억났어요/헷갈려요" 버튼
 import { ref, watch } from 'vue'
 import { getReview, startReview, stopReview, submitReviewResult } from '@/api/reviews'
-import { formatReviewDate, daysFromToday, REVIEW_INTERVALS } from '@/utils/reviewDate'
+import { formatReviewDate, daysFromToday, nextReviewText, REVIEW_INTERVALS } from '@/utils/reviewDate'
 // 확인 모달, 토스트 알림
 import { confirmDialog } from '@/composables/useConfirm'
 import { toast } from '@/composables/useToast'
@@ -79,9 +79,9 @@ async function answer(remembered) {
   const result = await run(() => submitReviewResult(props.documentId, remembered), '복습 결과를 저장하지 못했습니다.')
   if (result) {
     review.value = result
-    notice.value = remembered
-      ? `잘했어요! 다음 복습은 ${formatReviewDate(result.nextReviewOn)}이에요.`
-      : '괜찮아요. 내일 다시 볼게요.'
+    // 기억났어요·헷갈려요 모두 "복습 완료" + 다음 복습일 (복습 화면과 같은 문구)
+    notice.value = `✓ 복습 완료! 다음 복습은 ${nextReviewText(result.nextReviewOn)}`
+    toast.success(notice.value)
   }
 }
 

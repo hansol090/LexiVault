@@ -26,6 +26,15 @@ public interface ReviewScheduleRepository extends JpaRepository<ReviewSchedule, 
             """)
     List<ReviewSchedule> findDue(@Param("userId") Long userId, @Param("today") LocalDate today, Pageable pageable);
 
+    // 내 복습 전체 (복습 화면): 다음 복습일이 가까운 순, 제목이 필요하므로 자료를 함께 조회 (N+1 방지)
+    @Query("""
+            select r from ReviewSchedule r
+            join fetch r.document d
+            where r.user.id = :userId
+            order by r.nextReviewOn asc, r.id asc
+            """)
+    List<ReviewSchedule> findAllWithDocument(@Param("userId") Long userId);
+
     // 오늘 복습할 자료 수 (사이드바 배지용, 목록 개수 제한과 상관없이 전체 개수)
     long countByUser_IdAndNextReviewOnLessThanEqual(Long userId, LocalDate today);
 }

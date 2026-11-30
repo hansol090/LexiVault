@@ -1,5 +1,6 @@
 package com.archive.knowledgearchive.controller;
 
+import com.archive.knowledgearchive.dto.ReviewListResponse;
 import com.archive.knowledgearchive.dto.ReviewResponse;
 import com.archive.knowledgearchive.dto.ReviewResultRequest;
 import com.archive.knowledgearchive.dto.TodayReviewResponse;
@@ -67,6 +68,14 @@ public class ReviewController {
             @Valid @RequestBody ReviewResultRequest request,
             @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
         return reviewService.submitResult(id, userId, request.remembered());
+    }
+
+    // 복습 전체 목록 (복습 화면)
+    @Operation(summary = "복습 전체 목록", description = "등록한 복습을 다음 복습일이 가까운 순으로 모두 반환합니다. due=true인 것만 결과를 보낼 수 있습니다.")
+    @GetMapping("/api/reviews")
+    public ReviewListResponse getAllReviews(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return reviewService.getAllReviews(userId);
     }
 
     // 오늘 복습할 자료

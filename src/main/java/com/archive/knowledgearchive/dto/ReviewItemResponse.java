@@ -18,8 +18,10 @@ public record ReviewItemResponse(
         int step,
         // 원래 복습 예정일
         LocalDate nextReviewOn,
-        // 예정일에서 며칠 밀렸는지 (오늘이면 0)
-        long overdueDays) {
+        // 예정일에서 며칠 밀렸는지 (오늘이면 0, 아직 남았으면 음수: -3 = 3일 뒤)
+        long overdueDays,
+        // 오늘 복습할 차례인지 (false면 화면에서 "내용 보기"만 가능)
+        boolean due) {
 
     // 엔티티 → 응답 (document는 join fetch로 이미 불러와 있음)
     public static ReviewItemResponse from(ReviewSchedule schedule, LocalDate today) {
@@ -29,6 +31,7 @@ public record ReviewItemResponse(
                 schedule.getDocument().getSourceUrl(),
                 schedule.getStep(),
                 schedule.getNextReviewOn(),
-                ChronoUnit.DAYS.between(schedule.getNextReviewOn(), today));
+                ChronoUnit.DAYS.between(schedule.getNextReviewOn(), today),
+                schedule.isDue(today));
     }
 }
