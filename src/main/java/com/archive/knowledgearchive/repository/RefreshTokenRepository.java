@@ -20,6 +20,11 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     @Query("delete from RefreshToken r where r.tokenHash = :tokenHash")
     int deleteByTokenHash(@Param("tokenHash") String tokenHash);
 
+    // 사용자의 토큰 전부 삭제 (비밀번호를 재설정하면 모든 기기에서 로그아웃)
+    @Modifying
+    @Query("delete from RefreshToken r where r.user.id = :userId")
+    int deleteByUserId(@Param("userId") Long userId);
+
     // 만료된 토큰 기록을 한 번에 삭제 (매일 정리 작업용)
     @Modifying
     @Query("delete from RefreshToken r where r.expiresAt < :now")

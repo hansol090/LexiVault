@@ -79,3 +79,22 @@ spring.servlet.multipart:
 file:
   # 저장 폴더 (도커에서는 볼륨에 연결된 /app/uploads)
   storage-dir: ${FILE_STORAGE_DIR:./uploads}
+
+# 비밀번호 재설정 메일 (Gmail SMTP, MAIL_USERNAME이 비어 있으면 메일을 보내지 않음)
+spring.mail:
+  host: smtp.gmail.com
+  port: 587
+  # Gmail 주소
+  username: ${MAIL_USERNAME:}
+  # Gmail "앱 비밀번호" (구글 계정 비밀번호가 아님, 2단계 인증을 켜야 만들 수 있음)
+  password: ${MAIL_PASSWORD:}
+  properties:
+    mail.smtp.auth: true
+    # 평문으로 접속한 뒤 TLS로 암호화 전환
+    mail.smtp.starttls.enable: true
+    # 메일 서버가 응답하지 않을 때 오래 붙잡히지 않게 (밀리초)
+    mail.smtp.connectiontimeout: 5000
+    mail.smtp.timeout: 5000
+    mail.smtp.writetimeout: 5000
+# 메일 링크에 들어갈 사이트 주소 (개발: Vite 주소, 운영: 서버 주소)
+app.frontend-url: ${FRONTEND_URL:http://localhost:5173}

@@ -2,8 +2,11 @@ package com.archive.knowledgearchive.controller;
 
 import com.archive.knowledgearchive.dto.LoginRequest;
 import com.archive.knowledgearchive.dto.LoginResponse;
+import com.archive.knowledgearchive.dto.PasswordResetConfirmRequest;
+import com.archive.knowledgearchive.dto.PasswordResetRequest;
 import com.archive.knowledgearchive.dto.SignupRequest;
 import com.archive.knowledgearchive.dto.SignupResponse;
+import com.archive.knowledgearchive.service.PasswordResetService;
 import com.archive.knowledgearchive.service.RefreshTokenService;
 import com.archive.knowledgearchive.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -36,6 +39,8 @@ public class AuthController {
 
     private final UserService userService;
     private final RefreshTokenService refreshTokenService;
+    // 비밀번호 찾기 (재설정 메일·새 비밀번호)
+    private final PasswordResetService passwordResetService;
 
     // 쿠키 유효 기간(일) = 리프레시 토큰 유효 기간
     private final long refreshExpirationDays;
@@ -46,10 +51,12 @@ public class AuthController {
     public AuthController(
             UserService userService,
             RefreshTokenService refreshTokenService,
+            PasswordResetService passwordResetService,
             @Value("${jwt.refresh-expiration-days}") long refreshExpirationDays,
             @Value("${auth.cookie-secure}") boolean cookieSecure) {
         this.userService = userService;
         this.refreshTokenService = refreshTokenService;
+        this.passwordResetService = passwordResetService;
         this.refreshExpirationDays = refreshExpirationDays;
         this.cookieSecure = cookieSecure;
     }
@@ -64,16 +71,16 @@ public class AuthController {
         return userService.signup(request);
     }
 
-    @Operation(summary = "로그인", description = "응답 본문으로 30분짜리 액세스 토큰을, HttpOnly 쿠키로 14일짜리 리프레시 토큰을 줍니다.")
+    @Operation(summary = "로그인", description = "응답 본문으로 30분짜리 액세스 토큰을, HttpOnly 쿠키로 리프레시 토큰을 줍니다. rememberMe=true면 14일 유지, false면 브라우저를 닫을 때까지(최대 하루).")
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         // 이메일·비밀번호 확인 후 액세스 토큰 발급
         LoginResponse response = userService.login(request);
         // 로그인 유지용 리프레시 토큰 발급
-        String refreshToken = refreshTokenService.issue(response.userId());
+        String refreshToken = refreshTokenService.issue(response.userId(), request.remember());
         // 본문에는 액세스 토큰, Set-Cookie 헤더에는 리프레시 토큰
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, refreshCookie(refreshToken).toString())
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(refreshToken, request.remember()).toString())
                 .body(response);
     }
 
@@ -86,7 +93,7 @@ public class AuthController {
         RefreshTokenService.RotationResult result = refreshTokenService.rotate(refreshToken);
         // 새 액세스 토큰은 본문으로, 새 리프레시 토큰은 쿠키로
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()).toString())
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken(), result.rememberMe()).toString())
                 .body(result.response());
     }
 
@@ -102,14 +109,31 @@ public class AuthController {
                 .build();
     }
 
-    // 리프레시 토큰 쿠키 생성
-    private ResponseCookie refreshCookie(String value) {
-        return buildCookie(value, Duration.ofDays(refreshExpirationDays));
+    @Operation(summary = "비밀번호 재설정 메일 요청",
+            description = "가입된 이메일이면 30분짜리 재설정 링크를 보냅니다. 가입 여부를 알 수 없도록 항상 204를 반환합니다.")
+    @PostMapping("/password-reset/request")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void requestPasswordReset(@Valid @RequestBody PasswordResetRequest request) {
+        passwordResetService.requestReset(request.email());
     }
 
-    // 쿠키 공통 설정
+    @Operation(summary = "새 비밀번호 설정",
+            description = "메일 링크의 토큰으로 비밀번호를 바꿉니다. 링크는 한 번만 쓸 수 있고, 바꾸면 모든 기기에서 로그아웃됩니다.")
+    @PostMapping("/password-reset/confirm")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void confirmPasswordReset(@Valid @RequestBody PasswordResetConfirmRequest request) {
+        passwordResetService.confirmReset(request.token(), request.newPassword());
+    }
+
+    // 리프레시 토큰 쿠키 생성
+    // 로그인 유지: 14일 동안 남는 쿠키 / 유지 안 함: 유효 기간이 없는 "세션 쿠키" → 브라우저를 닫으면 사라짐
+    private ResponseCookie refreshCookie(String value, boolean rememberMe) {
+        return buildCookie(value, rememberMe ? Duration.ofDays(refreshExpirationDays) : null);
+    }
+
+    // 쿠키 공통 설정 (maxAge가 null이면 세션 쿠키)
     private ResponseCookie buildCookie(String value, Duration maxAge) {
-        return ResponseCookie.from(REFRESH_COOKIE, value)
+        ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(REFRESH_COOKIE, value)
                 // JavaScript에서 읽을 수 없음 → XSS 공격이 생겨도 리프레시 토큰은 빼 갈 수 없음
                 .httpOnly(true)
                 // HTTPS에서만 전송할지 (설정값)
@@ -117,9 +141,11 @@ public class AuthController {
                 // 다른 사이트에서 시작된 요청에는 쿠키를 보내지 않음 → CSRF 방어
                 .sameSite("Strict")
                 // /api/auth 아래 요청에만 쿠키 전송
-                .path(REFRESH_COOKIE_PATH)
-                // 쿠키 유효 기간
-                .maxAge(maxAge)
-                .build();
+                .path(REFRESH_COOKIE_PATH);
+        // 쿠키 유효 기간 (지정하지 않으면 브라우저를 닫을 때 삭제)
+        if (maxAge != null) {
+            builder.maxAge(maxAge);
+        }
+        return builder.build();
     }
 }

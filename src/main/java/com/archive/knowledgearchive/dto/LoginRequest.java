@@ -12,6 +12,13 @@ public record LoginRequest(
     String email,
 
     @NotBlank(message = "비밀번호를 입력해 주세요.")
-    String password
+    String password,
 
-) {}
+    // "로그인 상태 유지" 체크 여부 (보내지 않으면 유지로 간주 → 예전 프론트와도 호환)
+    Boolean rememberMe
+) {
+    // 로그인 유지 여부 (null이면 true)
+    public boolean remember() {
+        return rememberMe == null || rememberMe;
+    }
+}

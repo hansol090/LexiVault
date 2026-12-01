@@ -70,4 +70,9 @@ public class User {
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
+
+    // 비밀번호 변경 (BCrypt로 암호화된 값을 받음, 비밀번호 재설정에서 사용)
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+    }
 }

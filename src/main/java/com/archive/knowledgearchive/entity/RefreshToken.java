@@ -44,15 +44,20 @@ public class RefreshToken {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    // "로그인 상태 유지"를 체크하고 로그인했는지 (재발급할 때도 같은 방식으로 쿠키를 내려주기 위해 기억)
+    @Column(name = "remember_me", nullable = false, columnDefinition = "boolean default true")
+    private boolean rememberMe = true;
+
     // JPA용 기본 생성자 (외부에서 빈 객체를 만들지 못하게 protected)
     protected RefreshToken() {
     }
 
     // 새 리프레시 토큰 기록 생성
-    public RefreshToken(User user, String tokenHash, LocalDateTime expiresAt) {
+    public RefreshToken(User user, String tokenHash, LocalDateTime expiresAt, boolean rememberMe) {
         this.user = user;
         this.tokenHash = tokenHash;
         this.expiresAt = expiresAt;
+        this.rememberMe = rememberMe;
     }
 
     // 저장 직전에 발급 시각 기록
@@ -68,5 +73,9 @@ public class RefreshToken {
 
     public User getUser() {
         return user;
+    }
+
+    public boolean isRememberMe() {
+        return rememberMe;
     }
 }

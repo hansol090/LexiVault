@@ -1,5 +1,5 @@
 // 회원가입·로그인·로그아웃 등 인증 관련 API와 로그인 상태 관리
-import { request, clearAuth, saveAuth, USER_KEY } from './client'
+import { request, clearAuth, saveAuth, USER_KEY, SESSION_ONLY_KEY, SESSION_ALIVE_COOKIE } from './client'
 
 // 회원가입
 export async function signup({ name, email, password }) {
@@ -11,12 +11,12 @@ export async function signup({ name, email, password }) {
   })
 }
 
-// 로그인
-export async function login({ email, password }) {
+// 로그인 (rememberMe: "로그인 상태 유지" 체크 여부)
+export async function login({ email, password, rememberMe = true }) {
   // 로그인도 토큰 없이 보내는 요청 (401이면 "비밀번호 틀림"이므로 자동 로그아웃 처리를 하지 않음)
   const data = await request('/auth/login', {
     method: 'POST',
-    body: { email, password },
+    body: { email, password, rememberMe },
     auth: false,
   })
 
@@ -29,7 +29,35 @@ export async function login({ email, password }) {
   // 액세스 토큰은 수명이 짧아 탈취돼도 피해가 30분으로 제한되고, 리프레시 토큰은 JavaScript가 읽을 수 없음
   saveAuth(data)
 
+  // 유지 안 함: 브라우저를 닫으면 리프레시 쿠키가 사라지므로, localStorage에 남은 액세스 토큰도 다음에 열 때 지우기 위한 표시
+  if (rememberMe) {
+    localStorage.removeItem(SESSION_ONLY_KEY)
+  } else {
+    localStorage.setItem(SESSION_ONLY_KEY, '1')
+    // 유효 기간을 안 주면 브라우저를 닫을 때 사라지는 세션 쿠키 (값은 표시일 뿐 비밀이 아님)
+    document.cookie = `${SESSION_ALIVE_COOKIE}=1; path=/; SameSite=Lax`
+  }
+
   return data
+}
+
+// "로그인 상태 유지"를 안 하고 로그인했는데 브라우저를 닫았다 연 경우 → 남아 있는 로그인 정보 삭제
+// (세션 쿠키는 브라우저를 닫으면 사라지므로, 표시가 없으면 새로 연 브라우저)
+export function dropClosedSessionLogin() {
+  const alive = document.cookie.split('; ').some((c) => c.startsWith(`${SESSION_ALIVE_COOKIE}=`))
+  if (localStorage.getItem(SESSION_ONLY_KEY) && !alive) {
+    clearAuth()
+  }
+}
+
+// 비밀번호 재설정 메일 요청 (가입 여부와 관계없이 항상 성공으로 응답됨)
+export function requestPasswordReset(email) {
+  return request('/auth/password-reset/request', { method: 'POST', body: { email }, auth: false })
+}
+
+// 메일 링크의 토큰으로 새 비밀번호 설정
+export function confirmPasswordReset({ token, newPassword }) {
+  return request('/auth/password-reset/confirm', { method: 'POST', body: { token, newPassword }, auth: false })
 }
 
 // 로그아웃: 화면의 로그인 정보를 바로 지우고, 서버에도 리프레시 토큰 폐기를 요청

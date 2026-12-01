@@ -20,6 +20,12 @@ public enum ErrorCode {
     // 401: 리프레시 토큰이 없거나, 만료됐거나, 이미 쓰였거나(회전됨), 로그아웃으로 폐기됨 → 다시 로그인해야 함
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요."),
 
+    // 400: 비밀번호 재설정 링크가 없거나, 만료됐거나, 이미 사용됨
+    INVALID_RESET_TOKEN(HttpStatus.BAD_REQUEST, "재설정 링크가 만료되었거나 이미 사용되었어요. 다시 요청해 주세요."),
+
+    // 503: 서버에 메일 계정이 설정되지 않음 (데모 서버) → 보냈다고 거짓 안내하지 않기 위해
+    MAIL_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "이 데모 서버에서는 메일 발송이 꺼져 있어요. 기능 설명은 GitHub README를 참고해 주세요."),
+
     // 401: 이메일 또는 비밀번호 불일치 (어느 쪽이 틀렸는지는 알려주지 않음 → 가입 여부 노출 방지)
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
 

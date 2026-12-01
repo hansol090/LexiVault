@@ -44,6 +44,9 @@
 
 **인증**
 - 회원가입·로그인, JWT 액세스 토큰 + **리프레시 토큰**(만료 시 자동 재발급, 로그아웃 시 폐기)
+- **로그인 상태 유지** 선택: 체크하면 14일, 안 하면 브라우저를 닫을 때 로그아웃 (서버 쪽 유효 기간도 하루)
+- **비밀번호 찾기**: 30분짜리 일회용 재설정 링크를 메일로 발송 (Gmail SMTP), 바꾸면 모든 기기에서 로그아웃
+  > ※ 데모 서버에는 메일 계정을 연결하지 않아 발송이 꺼져 있습니다(화면에 안내 표시). `MAIL_USERNAME`, `MAIL_PASSWORD`를 설정하면 동작하며, 로컬(dev)에서는 링크가 콘솔에 출력됩니다.
 
 <br>
 
@@ -98,6 +101,7 @@ erDiagram
     USERS ||--o{ TAGS : "소유"
     USERS ||--o{ REFRESH_TOKENS : "로그인 세션"
     USERS ||--o{ STORED_FILES : "업로드"
+    USERS ||--o{ PASSWORD_RESET_TOKENS : "비밀번호 재설정"
     DOCUMENTS ||--o{ DOCUMENT_TAGS : "태그 연결"
     TAGS ||--o{ DOCUMENT_TAGS : "자료 연결"
     DOCUMENTS ||--o| LINK_ARCHIVES : "링크 보관본"
@@ -132,6 +136,12 @@ erDiagram
         bigint user_id FK
         varchar token_hash "SHA-256 (원문 저장 안 함)"
         timestamp expires_at
+        boolean remember_me "로그인 상태 유지"
+    }
+    PASSWORD_RESET_TOKENS {
+        bigint user_id FK
+        varchar token_hash "SHA-256, 1회용"
+        timestamp expires_at "30분"
     }
     LINK_ARCHIVES {
         bigint document_id FK
@@ -157,7 +167,7 @@ erDiagram
 ```
 
 - 문서↔태그 다대다 관계는 `@ManyToMany` 대신 **연결 엔티티(DocumentTag)** 로 풀었습니다.
-- 스키마는 **Flyway**(V1 ~ V8)로 버전 관리합니다. 운영은 `ddl-auto: validate`라 엔티티와 스키마가 다르면 서버가 시작되지 않습니다.
+- 스키마는 **Flyway**(V1 ~ V9)로 버전 관리합니다. 운영은 `ddl-auto: validate`라 엔티티와 스키마가 다르면 서버가 시작되지 않습니다.
 
 <br>
 
@@ -165,7 +175,8 @@ erDiagram
 
 | 영역 | 메서드 · 경로 | 설명 |
 |---|---|---|
-| 인증 | `POST /api/auth/signup` · `login` · `refresh` · `logout` | 회원가입, 로그인, 토큰 재발급, 로그아웃 |
+| 인증 | `POST /api/auth/signup` · `login` · `refresh` · `logout` | 회원가입, 로그인(상태 유지 선택), 토큰 재발급, 로그아웃 |
+| | `POST /api/auth/password-reset/request` · `confirm` | 재설정 메일 요청(항상 204), 새 비밀번호 설정 |
 | 자료 | `GET /api/documents?tag=&type=&q=&sort=&page=` | 목록 (필터·검색·정렬·페이징) |
 | | `POST /api/documents`, `GET/PUT/DELETE /api/documents/{id}` | 등록, 상세·수정·삭제 |
 | | `PATCH /api/documents/{id}/pin` | 고정 / 해제 |
@@ -216,7 +227,14 @@ erDiagram
 - 모든 조회·수정·삭제 쿼리에 토큰에서 꺼낸 `userId`를 조건으로 포함
 - 남의 자료는 **403이 아니라 404**로 응답해 존재 여부도 노출하지 않음 → 테스트로 검증
 
-### 6. 그 밖에
+### 6. 비밀번호 찾기
+- 재설정 링크의 토큰은 리프레시 토큰처럼 **해시만 저장**, 30분 만료, 쓰는 순간 삭제(동시에 두 번 써도 한 번만 성공)
+- 가입하지 않은 이메일도 똑같이 응답해 **가입 여부를 알아낼 수 없게** 하고, 같은 계정은 1분에 한 번만 요청 가능
+- 메일은 토큰 저장이 **커밋된 뒤 별도 스레드**에서 발송 → 응답이 늦어지지 않고, 응답 시간으로 가입 여부를 추측할 수도 없음
+- 비밀번호를 바꾸면 남은 재설정 링크와 **모든 기기의 리프레시 토큰을 폐기**
+- 메일 계정이 없는 서버에서는 "보냈어요"라고 거짓 안내하지 않고 503으로 알림
+
+### 7. 그 밖에
 - **리프레시 토큰**: DB에는 SHA-256 해시만 저장, 재발급할 때마다 새 토큰으로 교체(회전)
 - **태그 수정**: "전부 지우고 다시 넣기"는 flush 순서 때문에 유니크 제약에 걸릴 수 있어, 빠진 연결만 삭제하고 새 태그만 추가하는 방식으로 변경
 - **시간**: `Clock` 빈을 주입해 복습 날짜 계산을 한국 시간 기준으로 고정, 테스트에서는 시계를 바꿔 날짜 경계를 검증
@@ -230,8 +248,8 @@ erDiagram
 ./gradlew test
 ```
 
-- **100개** (서비스 통합 테스트 + MockMvc API 테스트 + 단위 테스트), 테스트 프로필 + H2로 DB 설치 없이 실행
-- 소유권(타인 자료 404), 토큰 없음·만료, 입력 검증, 태그 합치기, 복습 날짜 계산(시계 고정), SSRF 판정 15가지(내부망·메타데이터 차단, 공개 주소 허용), 링크 보관·깨진 링크 판정, AI 응답 검증(Gemini는 Mock), 이미지 형식 판별·정리
+- **110개** (서비스 통합 테스트 + MockMvc API 테스트 + 단위 테스트), 테스트 프로필 + H2로 DB 설치 없이 실행
+- 소유권(타인 자료 404), 토큰 없음·만료, 로그인 유지 쿠키, 비밀번호 재설정(1회용·만료·가입 여부 숨김), 입력 검증, 태그 합치기, 복습 날짜 계산(시계 고정), SSRF 판정 15가지(내부망·메타데이터 차단, 공개 주소 허용), 링크 보관·깨진 링크 판정, AI 응답 검증(Gemini는 Mock), 이미지 형식 판별·정리
 - GitHub Actions에서 푸시·PR마다 자동 실행
 
 <br>
@@ -259,7 +277,7 @@ flowchart LR
 ### Docker로 전체 실행 (권장)
 
 ```bash
-# 1. 환경변수 파일 만들기 (DB_PASSWORD, JWT_SECRET(32자 이상) 채우기, AI를 쓰려면 GEMINI_API_KEY도)
+# 1. 환경변수 파일 만들기 (DB_PASSWORD, JWT_SECRET(32자 이상) 채우기, 선택: GEMINI_API_KEY, MAIL_USERNAME·MAIL_PASSWORD)
 cp .env.example .env
 
 # 2. DB + 백엔드 + 프론트 실행
@@ -303,10 +321,11 @@ npm run dev
 │   ├── link/          # 링크 가져오기, SSRF 차단, URL 정규화, 깨진 링크 검사
 │   ├── ai/            # Gemini 호출, 응답 검증, 사용량 제한
 │   ├── file/          # 이미지 형식 판별, 파일 저장소, 정리 작업
+│   ├── mail/          # 비밀번호 재설정 메일 발송
 │   └── exception/     # ErrorCode, 전역 예외 처리
 ├── src/main/resources
 │   ├── application*.yml        # 공통 / dev / prod 설정
-│   └── db/migration/           # Flyway SQL (V1 ~ V8)
+│   └── db/migration/           # Flyway SQL (V1 ~ V9)
 ├── lexivault_frontend/         # Vue 3 프론트엔드 (+ Dockerfile, nginx.conf)
 ├── docs/images/                # README 스크린샷
 ├── Dockerfile                  # 백엔드 이미지 (멀티 스테이지)

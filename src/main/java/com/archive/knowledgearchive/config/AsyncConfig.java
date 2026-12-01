@@ -34,4 +34,21 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    // 메일 발송 전용 스레드 풀 (SMTP는 1~2초 걸려 요청 스레드에서 보내면 응답이 늦어짐)
+    @Bean(name = "mailExecutor")
+    public Executor mailExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(20);
+        executor.setThreadNamePrefix("mail-");
+        // 대기열이 가득 차면 버리고 로그만 (사용자는 잠시 뒤 다시 요청 가능)
+        executor.setRejectedExecutionHandler((task, pool) ->
+                log.warn("메일 대기열이 가득 차서 발송을 건너뜀"));
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(10);
+        executor.initialize();
+        return executor;
+    }
 }

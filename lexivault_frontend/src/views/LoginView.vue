@@ -10,6 +10,8 @@ const route = useRoute()
 const router = useRouter()
 const email = ref('')
 const password = ref('')
+// "로그인 상태 유지" (공용 PC에서는 끄도록 기본값은 꺼짐)
+const rememberMe = ref(false)
 const errorMessage = ref('')
 const loading = ref(false)
 
@@ -18,6 +20,10 @@ const noticeMessage = computed(() => {
     // 토큰 만료로 튕겨 온 경우 (client.js나 라우터 가드가 expired=1을 붙여 보냄)
     if (route.query.expired === '1') {
         return '로그인이 만료되었습니다. 다시 로그인해 주세요.'
+    }
+    // 비밀번호 재설정 직후 넘어온 경우 (ResetPasswordView가 reset=done을 붙여 보냄)
+    if (route.query.reset === 'done') {
+        return '비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.'
     }
     // 회원가입 직후 넘어온 경우 (SignupView가 registered=true를 붙여 보냄)
     if (route.query.registered === 'true') {
@@ -35,6 +41,7 @@ async function handleLogin() {
         await login({
             email: email.value.trim(),
             password: password.value,
+            rememberMe: rememberMe.value,
         })
 
         const redirect = route.query.redirect
@@ -72,6 +79,16 @@ async function handleLogin() {
             <label for="password">비밀번호</label>
             <input id="password" v-model="password" type="password" autocomplete="current-password"
                 placeholder="비밀번호를 입력하세요" required />
+
+            <!-- 로그인 상태 유지 + 비밀번호 찾기 -->
+            <div class="login-options">
+                <label class="remember">
+                    <input v-model="rememberMe" type="checkbox" />
+                    로그인 상태 유지
+                </label>
+                <RouterLink to="/forgot-password" class="forgot-link">비밀번호를 잊으셨나요?</RouterLink>
+            </div>
+            <p v-if="rememberMe" class="remember-hint">14일 동안 로그인이 유지돼요. 공용 PC에서는 체크하지 마세요.</p>
 
             <p v-if="errorMessage" class="error-message" role="alert">
                 {{ errorMessage }}
@@ -180,6 +197,41 @@ button:disabled {
     color: #4b3fb0;
     background: #f1effd;
     font-size: 12px;
+}
+
+/* 로그인 상태 유지 체크박스와 비밀번호 찾기 링크를 한 줄에 */
+.login-options {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+}
+
+.remember {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: #5f5c75;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.remember input {
+    width: auto;
+    margin: 0;
+    accent-color: #7160df;
+}
+
+.forgot-link {
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.remember-hint {
+    margin: 6px 0 0;
+    color: #a09db3;
+    font-size: 11px;
 }
 
 .bottom-text {

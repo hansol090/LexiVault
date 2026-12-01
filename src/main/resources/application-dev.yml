@@ -16,3 +16,6 @@ logging:
     org.hibernate.SQL: debug
     # AI(Gemini) 원본 응답 확인용 (개발에서만)
     com.archive.knowledgearchive.ai: debug
+
+# 메일 설정 없이 개발할 때 재설정 링크를 로그로 출력 (운영에서는 꺼져 있음)
+app.mail.log-link: true

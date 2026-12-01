@@ -63,6 +63,43 @@ class AuthApiTest {
     }
 
     @Test
+    @DisplayName("로그인 상태 유지를 체크하지 않으면 유효 기간 없는 세션 쿠키(브라우저를 닫으면 삭제)를 준다")
+    void loginWithoutRememberMeIssuesSessionCookie() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email": "tester@example.com", "password": "password123", "rememberMe": false}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(cookie().exists(COOKIE))
+                // Max-Age가 없으면 MockMvc는 -1로 표시
+                .andExpect(cookie().maxAge(COOKIE, -1));
+    }
+
+    @Test
+    @DisplayName("로그인 상태 유지를 체크하면 14일짜리 쿠키를 준다")
+    void loginWithRememberMeIssuesPersistentCookie() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email": "tester@example.com", "password": "password123", "rememberMe": true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(cookie().maxAge(COOKIE, 14 * 24 * 60 * 60));
+    }
+
+    @Test
+    @DisplayName("비밀번호 재설정 요청은 가입 여부와 관계없이 204 (토큰 없이 호출 가능)")
+    void passwordResetRequestAlways204() throws Exception {
+        for (String email : new String[] {"tester@example.com", "nobody@example.com"}) {
+            mockMvc.perform(post("/api/auth/password-reset/request")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\": \"" + email + "\"}"))
+                    .andExpect(status().isNoContent());
+        }
+    }
+
+    @Test
     @DisplayName("로그인하면 본문에 액세스 토큰, HttpOnly·SameSite=Strict 쿠키에 리프레시 토큰을 준다")
     void loginIssuesRefreshCookie() throws Exception {
         mockMvc.perform(post("/api/auth/login")

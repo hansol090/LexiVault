@@ -45,6 +45,8 @@ dependencies {
 	// ===== 보안 =====
 	// Spring Security (인증·인가 필터)
 	implementation 'org.springframework.boot:spring-boot-starter-security'
+	// 메일 발송 (비밀번호 재설정 링크, Gmail SMTP)
+	implementation 'org.springframework.boot:spring-boot-starter-mail'
 	// JWT 생성·검증 라이브러리
 	// [리뷰:낮음] jjwt-jackson은 Jackson 2(com.fasterxml)에 의존함. Boot 4는 기본이 Jackson 3라
 	// 두 버전이 함께 들어올 수 있으니 ./gradlew dependencies 로 한 번 확인해 볼 것.

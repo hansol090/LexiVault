@@ -81,7 +81,10 @@ public class SecurityConfig {
                     "/api/auth/login",
                     // 토큰 재발급·로그아웃은 액세스 토큰이 만료된 상태에서도 호출해야 하므로 공개 (리프레시 토큰 쿠키로 확인)
                     "/api/auth/refresh",
-                    "/api/auth/logout"
+                    "/api/auth/logout",
+                    // 비밀번호 찾기는 로그인할 수 없는 상태에서 쓰므로 공개 (메일 링크의 일회용 토큰으로 확인)
+                    "/api/auth/password-reset/request",
+                    "/api/auth/password-reset/confirm"
                 ).permitAll()
                 // 헬스체크는 토큰 없이 호출 가능 (배포 후 자동 점검·모니터링용, 내부 정보는 응답하지 않음)
                 .requestMatchers(HttpMethod.GET, "/api/health").permitAll()

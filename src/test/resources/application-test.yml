@@ -41,3 +41,6 @@ ai:
 file:
   storage-dir: build/test-uploads
   cleanup-enabled: false
+
+# 비밀번호 찾기: 테스트에서는 메일을 실제로 보내지 않고(트랜잭션 롤백으로 발송 이벤트가 실행되지 않음) 기능은 켜 둠
+app.mail.log-link: true

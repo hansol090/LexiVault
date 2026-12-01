@@ -12,10 +12,13 @@ const NotFoundView = () => import('../views/NotFoundView.vue')
 // 웹 클리퍼 저장 창(북마클릿이 여는 팝업)과 설치 안내 화면 (지연 로딩)
 const ClipView = () => import('../views/ClipView.vue')
 const ClipperGuideView = () => import('../views/ClipperGuideView.vue')
+// 비밀번호 찾기(메일 요청)·재설정(메일 링크) 화면 (지연 로딩)
+const ForgotPasswordView = () => import('../views/ForgotPasswordView.vue')
+const ResetPasswordView = () => import('../views/ResetPasswordView.vue')
 // 토큰 키 이름, 로그인 정보 삭제 함수, 토큰 재발급 함수
 import { TOKEN_KEY, clearAuth, refreshAccessToken } from '../api/client'
 // 토큰 만료 확인 함수
-import { isTokenExpired } from '../api/auth'
+import { isTokenExpired, dropClosedSessionLogin } from '../api/auth'
 
 const routes = [
   {
@@ -27,6 +30,17 @@ const routes = [
     path: '/signup',
     name: 'signup',
     component: SignupView,
+  },
+  {
+    path: '/forgot-password',
+    name: 'forgot-password',
+    component: ForgotPasswordView,
+  },
+  {
+    // 메일 링크로 들어오는 화면 (?token=...)
+    path: '/reset-password',
+    name: 'reset-password',
+    component: ResetPasswordView,
   },
   {
     path: '/',
@@ -75,6 +89,8 @@ const router = createRouter({
 
 // 화면을 이동할 때마다 실행되는 검사 (UX용 확인이며, 실제 인증 검증은 서버가 함)
 router.beforeEach(async (to) => {
+  // "로그인 상태 유지"를 안 했는데 브라우저를 닫았다 열었으면 로그아웃 상태로
+  dropClosedSessionLogin()
   // 저장된 액세스 토큰 꺼내기
   let token = localStorage.getItem(TOKEN_KEY)
   // 로그인 기간(리프레시 토큰)까지 끝났는지 표시

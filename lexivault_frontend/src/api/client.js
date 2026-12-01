@@ -26,11 +26,21 @@ export class ApiError extends Error {
 }
 
 // 저장된 로그인 정보(토큰 + 사용자 정보)를 모두 지우는 함수
+// "로그인 상태 유지"를 안 했을 때의 표시
+// - localStorage의 SESSION_ONLY_KEY: 유지 안 함으로 로그인했다는 기록 (브라우저를 닫아도 남음)
+// - 세션 쿠키 SESSION_ALIVE_COOKIE: 브라우저를 닫으면 사라지고, 새 탭·클리퍼 창과도 공유됨
+//   (sessionStorage는 탭마다 따로라서 새 탭에서 로그아웃돼 버리므로 쿠키를 씀)
+export const SESSION_ONLY_KEY = 'sessionOnlyLogin'
+export const SESSION_ALIVE_COOKIE = 'lvSessionAlive'
+
 export function clearAuth() {
   // 토큰 삭제
   localStorage.removeItem(TOKEN_KEY)
   // 사용자 정보 삭제
   localStorage.removeItem(USER_KEY)
+  // 로그인 유지 표시 삭제
+  localStorage.removeItem(SESSION_ONLY_KEY)
+  document.cookie = `${SESSION_ALIVE_COOKIE}=; path=/; max-age=0; SameSite=Lax`
 }
 
 // 로그인·재발급 응답(LoginResponse)을 저장하는 함수: 액세스 토큰과 화면에 보여줄 사용자 정보

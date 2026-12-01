@@ -57,18 +57,28 @@ public class RefreshTokenService {
         this.refreshExpirationDays = refreshExpirationDays;
     }
 
-    // 회전 결과: 새 액세스 토큰이 담긴 로그인 응답 + 쿠키로 내려줄 새 리프레시 토큰 원문
-    public record RotationResult(LoginResponse response, String refreshToken) {
+    // "로그인 상태 유지"를 안 했을 때 서버 쪽 유효 기간 (쿠키는 브라우저를 닫으면 사라지지만, 창을 계속 열어 둬도 하루면 만료)
+    private static final long SESSION_ONLY_DAYS = 1;
+
+    // 회전 결과: 새 액세스 토큰이 담긴 로그인 응답 + 쿠키로 내려줄 새 리프레시 토큰 원문 + 로그인 유지 여부
+    public record RotationResult(LoginResponse response, String refreshToken, boolean rememberMe) {
+    }
+
+    // 로그인 유지로 발급 (기존 호출용)
+    public String issue(Long userId) {
+        return issue(userId, true);
     }
 
     // 로그인 성공 시 새 리프레시 토큰 발급 → 원문을 반환 (원문은 쿠키로만 전달하고 DB에는 해시만 저장)
-    public String issue(Long userId) {
+    // rememberMe: 체크하면 14일, 안 하면 하루
+    public String issue(Long userId, boolean rememberMe) {
         // 사용자 엔티티 참조 (실제 조회 없이 외래키만 필요하므로 프록시 사용)
         User user = userRepository.getReferenceById(userId);
         // 무작위 토큰 원문 생성
         String rawToken = generateRawToken();
         // 해시와 만료 시각만 저장
-        refreshTokenRepository.save(new RefreshToken(user, hash(rawToken), LocalDateTime.now().plusDays(refreshExpirationDays)));
+        long days = rememberMe ? refreshExpirationDays : SESSION_ONLY_DAYS;
+        refreshTokenRepository.save(new RefreshToken(user, hash(rawToken), LocalDateTime.now().plusDays(days), rememberMe));
         return rawToken;
     }
 
@@ -99,12 +109,12 @@ public class RefreshTokenService {
         User user = stored.getUser();
         String accessToken = jwtService.generateToken(user.getId(), user.getEmail());
 
-        // 새 리프레시 토큰 발급
-        String newRefreshToken = issue(user.getId());
+        // 새 리프레시 토큰 발급 (처음 로그인할 때 고른 "로그인 상태 유지" 그대로)
+        String newRefreshToken = issue(user.getId(), stored.isRememberMe());
 
         // 로그인 응답과 같은 모양으로 반환 (프론트가 사용자 정보도 갱신할 수 있게)
         LoginResponse response = new LoginResponse(user.getId(), user.getName(), user.getEmail(), accessToken);
-        return new RotationResult(response, newRefreshToken);
+        return new RotationResult(response, newRefreshToken, stored.isRememberMe());
     }
 
     // 로그아웃: 해당 리프레시 토큰 삭제 (없거나 이미 지워졌어도 에러 없이 끝냄)
