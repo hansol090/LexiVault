@@ -167,7 +167,7 @@ erDiagram
 ```
 
 - 문서↔태그 다대다 관계는 `@ManyToMany` 대신 **연결 엔티티(DocumentTag)** 로 풀었습니다.
-- 스키마는 **Flyway**(V1 ~ V9)로 버전 관리합니다. 운영은 `ddl-auto: validate`라 엔티티와 스키마가 다르면 서버가 시작되지 않습니다.
+- 스키마는 **Flyway**(V1 ~ V10)로 버전 관리합니다. 운영은 `ddl-auto: validate`라 엔티티와 스키마가 다르면 서버가 시작되지 않습니다.
 
 <br>
 
@@ -237,7 +237,8 @@ erDiagram
 ### 7. 그 밖에
 - **리프레시 토큰**: DB에는 SHA-256 해시만 저장, 재발급할 때마다 새 토큰으로 교체(회전)
 - **태그 수정**: "전부 지우고 다시 넣기"는 flush 순서 때문에 유니크 제약에 걸릴 수 있어, 빠진 연결만 삭제하고 새 태그만 추가하는 방식으로 변경
-- **시간**: `Clock` 빈을 주입해 복습 날짜 계산을 한국 시간 기준으로 고정, 테스트에서는 시계를 바꿔 날짜 경계를 검증
+- **시간**: `Clock` 빈을 주입해 복습 날짜 계산을 한국 시간 기준으로 고정, 테스트에서는 시계를 바꿔 날짜 경계를 검증. UTC로 도는 컨테이너에서 등록일이 9시간 이르게 저장되던 문제는 JVM 기본 시간대를 맞추고 기존 값을 Flyway(V10)로 보정
+- **로그인 실패 제한**: 같은 이메일로 5번 연속 틀리면 15분 동안 맞는 비밀번호도 429로 막음, 없는 이메일도 똑같이 세서 잠금 여부로 가입 여부를 알 수 없게 함
 - **검색·페이징**: LIKE 특수문자 이스케이프, 정렬에 `id`를 추가해 같은 시각 자료의 중복·누락 방지
 
 <br>
@@ -325,7 +326,7 @@ npm run dev
 │   └── exception/     # ErrorCode, 전역 예외 처리
 ├── src/main/resources
 │   ├── application*.yml        # 공통 / dev / prod 설정
-│   └── db/migration/           # Flyway SQL (V1 ~ V9)
+│   └── db/migration/           # Flyway SQL (V1 ~ V10)
 ├── lexivault_frontend/         # Vue 3 프론트엔드 (+ Dockerfile, nginx.conf)
 ├── docs/images/                # README 스크린샷
 ├── Dockerfile                  # 백엔드 이미지 (멀티 스테이지)

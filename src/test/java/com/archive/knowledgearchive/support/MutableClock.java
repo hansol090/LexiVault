@@ -19,6 +19,11 @@ public class MutableClock extends Clock {
         this.zone = zone;
     }
 
+    // 시간을 n분 뒤로 넘김 (로그인 잠금이 풀리는지 확인할 때 사용)
+    public void plusMinutes(long minutes) {
+        instant = instant.plus(Duration.ofMinutes(minutes));
+    }
+
     // 날짜를 n일 뒤로 넘김
     public void plusDays(long days) {
         instant = instant.plus(Duration.ofDays(days));

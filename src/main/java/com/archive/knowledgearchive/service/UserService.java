@@ -22,14 +22,18 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    // 로그인 연속 실패 시 잠시 막는 장치
+    private final LoginAttemptLimiter loginAttemptLimiter;
 
     public UserService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
-            JwtService jwtService) {
+            JwtService jwtService,
+            LoginAttemptLimiter loginAttemptLimiter) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.loginAttemptLimiter = loginAttemptLimiter;
     }
 
     // 회원가입: 저장된 회원 정보를 응답 DTO로 돌려줌
@@ -63,15 +67,23 @@ public class UserService {
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
 
-        // 가입 때와 같은 방식으로 이메일을 정규화한 뒤 회원을 찾고, 없으면 401(INVALID_CREDENTIALS) 에러
-        User user = userRepository.findByEmail(normalizeEmail(request.email()))
-                .orElseThrow(() -> new CustomException(ErrorCode.INVALID_CREDENTIALS));
+        // 가입 때와 같은 방식으로 이메일을 정규화 (Test@a.com 과 test@a.com 을 같은 계정·같은 실패 횟수로 취급)
+        String email = normalizeEmail(request.email());
 
-        // 비밀번호가 틀려도 같은 401 에러 → 어느 쪽이 틀렸는지 알려주지 않아 가입 여부를 숨김
-        if (!passwordEncoder.matches(
-                request.password(), user.getPassword())) {
+        // 연속 실패로 잠긴 이메일이면 비밀번호를 확인하기 전에 429(LOGIN_LOCKED)로 막음
+        loginAttemptLimiter.checkAllowed(email);
+
+        // 회원을 찾고, 없으면 실패로 센 뒤 401(INVALID_CREDENTIALS) 에러 (없는 이메일도 똑같이 세서 가입 여부를 숨김)
+        User user = userRepository.findByEmail(email).orElse(null);
+
+        // 회원이 없거나 비밀번호가 틀려도 같은 401 에러 → 어느 쪽이 틀렸는지 알려주지 않아 가입 여부를 숨김
+        if (user == null || !passwordEncoder.matches(request.password(), user.getPassword())) {
+            loginAttemptLimiter.recordFailure(email);
             throw new CustomException(ErrorCode.INVALID_CREDENTIALS);
         }
+
+        // 로그인 성공: 그동안의 실패 횟수 초기화
+        loginAttemptLimiter.recordSuccess(email);
 
         String token = jwtService.generateToken(
                 user.getId(), user.getEmail());

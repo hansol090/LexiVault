@@ -63,6 +63,37 @@ class AuthApiTest {
     }
 
     @Test
+    @DisplayName("비밀번호를 5번 연속 틀리면 맞는 비밀번호도 429로 막는다")
+    void loginLockedAfterRepeatedFailures() throws Exception {
+        // 다른 테스트와 잠금 기록이 섞이지 않도록 이 테스트 전용 계정으로 가입
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "locked", "email": "locked@example.com", "password": "password123"}
+                                """))
+                .andExpect(status().isCreated());
+
+        // 틀린 비밀번호 5번 → 모두 401
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email": "locked@example.com", "password": "wrong-password"}
+                                    """))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        // 6번째는 맞는 비밀번호여도 429 (대문자로 바꿔 넣어도 같은 이메일로 취급)
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email": "LOCKED@example.com", "password": "password123"}
+                                """))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("LOGIN_LOCKED"));
+    }
+
+    @Test
     @DisplayName("로그인 상태 유지를 체크하지 않으면 유효 기간 없는 세션 쿠키(브라우저를 닫으면 삭제)를 준다")
     void loginWithoutRememberMeIssuesSessionCookie() throws Exception {
         mockMvc.perform(post("/api/auth/login")

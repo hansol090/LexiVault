@@ -29,6 +29,9 @@ public enum ErrorCode {
     // 401: 이메일 또는 비밀번호 불일치 (어느 쪽이 틀렸는지는 알려주지 않음 → 가입 여부 노출 방지)
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
 
+    // 429: 같은 이메일로 로그인을 연달아 실패해 잠시 막힘 (비밀번호를 계속 바꿔 넣어 보는 공격 방지, 잠금 시간은 auth.login.lock-minutes)
+    LOGIN_LOCKED(HttpStatus.TOO_MANY_REQUESTS, "로그인을 여러 번 실패했어요. 15분 뒤에 다시 시도해 주세요."),
+
     // 404: 토큰 속 사용자 ID에 해당하는 회원이 없음
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다."),
 
